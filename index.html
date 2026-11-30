@@ -885,6 +885,114 @@
       color: #FFFFFF;
     }
   }
+
+  /* ===== Quotations & Branded Document Preview ===== */
+  .modal.modal-wide { max-width: 680px; }
+  .q-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+  .q-form-grid .q-full { grid-column: 1 / -1; }
+  .quote-items-wrap {
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    overflow: hidden;
+    margin: 8px 0 10px;
+    background: var(--sheet-alt);
+  }
+  .quote-items-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .quote-items-table th {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 7px 8px;
+    text-align: left;
+  }
+  .quote-items-table td { padding: 5px 6px; border-top: 1px solid var(--rule); vertical-align: middle; }
+  .quote-items-table input {
+    margin: 0 !important;
+    height: 32px !important;
+    font-size: 12.5px !important;
+    padding: 0 8px !important;
+    background: #FFFFFF !important;
+  }
+  .quote-totals-bar {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 10px;
+  }
+  .q-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .q-status.draft { background: var(--sheet-alt); color: var(--muted); border: 1px solid var(--field); }
+  .q-status.sent { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+  .q-status.accepted { background: var(--green-soft); color: #047857; border: 1px solid var(--green-border); }
+  .q-status.converted { background: var(--violet-soft); color: var(--violet); border: 1px solid #DDD6FE; }
+  .q-status.declined { background: var(--red-soft); color: var(--red); border: 1px solid var(--red-border); }
+
+  .doc-paper {
+    background: #FFFFFF;
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    padding: 18px 20px;
+    color: var(--ink);
+    box-shadow: 0 4px 18px rgba(30, 27, 75, 0.06);
+  }
+  .doc-paper-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--accent);
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .doc-firm-name {
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  .doc-consultant-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-top: 2px;
+  }
+  .doc-firm-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .doc-type-badge {
+    display: inline-block;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 11px;
+    border-radius: 999px;
+  }
+  @media (max-width: 600px) {
+    .q-form-grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -950,6 +1058,15 @@
             </span>
             <span>Invoices</span>
           </span>
+        </button>
+        <button type="button" id="tabQuotations" class="page-nav-btn" onclick="switchPage('quotations')">
+          <span class="nav-left">
+            <span class="nav-icon-box">
+              <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6"/><path d="M9 11h3"/></svg>
+            </span>
+            <span>Quotations</span>
+          </span>
+          <span class="nav-badge" id="quoteBadge" style="display:none; background:var(--accent);">0</span>
         </button>
         <button type="button" id="tabTrips" class="page-nav-btn" onclick="switchPage('trips')">
           <span class="nav-left">
@@ -1078,6 +1195,7 @@
 
     <div id="financialsView"></div>
     <div id="invoicesView"></div>
+    <div id="quotationsView" style="display:none;"></div>
     <div id="tripsView" style="display:none;"></div>
   </main>
 </div>
@@ -1091,10 +1209,18 @@ const UI_KEY = 'dash-ui-v1';
 const INVOICE_PAGE_BASE = 'https://mustansirrmalikworkdashboard.netlify.app/invoice.html?inv=';
 const RS = '\u20B9';
 const CHK = '\u2713';
+const FIRM_NAME = 'Royal Consultancy';
+const CONSULTANT_NAME = 'Mustannsirr Mallik';
+const FIRM_TAGLINE = 'Tax & Accounts Consultant \u2022 Indore';
+let quoteFilter = 'all';
+let quoteSearch = '';
 
 let tasks = [];
 let filter = 'all';
-let taskSort = 'default';
+let taskSort = (function () {
+  try { const v = localStorage.getItem('taskSortMode'); if (v) return v; } catch (e) {}
+  return 'due';
+})();
 let searchQuery = '';
 let invFilter = 'all';
 let invSearch = '';
@@ -1230,7 +1356,8 @@ function setFilter(f) {
 }
 
 function setTaskSort(s) {
-  taskSort = s || 'default';
+  taskSort = s || 'due';
+  try { localStorage.setItem('taskSortMode', taskSort); } catch (e) {}
   render();
 }
 
@@ -1296,16 +1423,25 @@ function updateFinNavBadge() {
       .filter(c => c && c.type === 'given')
       .reduce((s, c) => s + Math.max(0, (Number(c.principal) || 0) - (Number(c.repaid) || 0)), 0);
     finBadgeEl.textContent = inr(juzerNet + customGiven);
+    const qb = document.getElementById('quoteBadge');
+    if (qb) {
+      const activeQ = (ledger.quotations || []).filter(q => q && (q.status === 'Draft' || q.status === 'Sent' || q.status === 'Accepted')).length;
+      qb.textContent = String(activeQ);
+      qb.style.display = activeQ > 0 ? 'inline-block' : 'none';
+    }
   } catch (e) {}
 }
 
-function showModal(title, fieldsHtml, onConfirm, confirmLabel, skipLabel) {
+function showModal(title, fieldsHtml, onConfirm, confirmLabel, skipLabel, wide) {
   document.getElementById('modalTitle').textContent = title;
   document.getElementById('modalFields').innerHTML = fieldsHtml;
+  const modalBox = document.querySelector('#modalOverlay .modal');
+  if (modalBox) modalBox.classList.toggle('modal-wide', !!wide);
   document.getElementById('modalOverlay').style.display = 'flex';
   const btn = document.getElementById('modalConfirmBtn');
   const newBtn = btn.cloneNode(true);
   btn.parentNode.replaceChild(newBtn, btn);
+  newBtn.style.display = confirmLabel === null ? 'none' : '';
   newBtn.textContent = confirmLabel || 'Save';
   newBtn.className = 'btn ' + (confirmLabel === 'Delete' ? 'btn-danger' : (/whatsapp/i.test(confirmLabel || '') ? 'btn-wa' : 'btn-primary'));
   newBtn.onclick = () => {
@@ -1321,6 +1457,8 @@ function showModal(title, fieldsHtml, onConfirm, confirmLabel, skipLabel) {
 
 function closeModal() {
   document.getElementById('modalOverlay').style.display = 'none';
+  const modalBox = document.querySelector('#modalOverlay .modal');
+  if (modalBox) modalBox.classList.remove('modal-wide');
 }
 
 function setSyncState(syncing, text) {
@@ -1382,6 +1520,7 @@ function getDefaultFinLedger() {
     },
     customLoans: [],
     journalEntries: [],
+    quotations: [],
     customExpenseCategories: [],
     deletedIds: [],
     kathiyawadTrip: {
@@ -1469,6 +1608,7 @@ function normalizeFinLedger(obj) {
     return cl;
   }).filter(Boolean);
   if (!Array.isArray(out.journalEntries)) out.journalEntries = [];
+  if (!Array.isArray(out.quotations)) out.quotations = [];
   if (!Array.isArray(out.deletedIds)) out.deletedIds = [];
   // One-time cleanup: tp_1 duplicated kz_adv_1 (Rs 3,000 tour operator advance)
   if (!out.deletedIds.includes('tp_1')) out.deletedIds.push('tp_1');
@@ -1576,6 +1716,7 @@ function mergeFinLedgers(local, cloud) {
   merged.expenses = mergeById(loc.expenses, cld.expenses);
   merged.customLoans = mergeById(loc.customLoans, cld.customLoans);
   merged.journalEntries = mergeById(loc.journalEntries, cld.journalEntries);
+  merged.quotations = mergeById(loc.quotations, cld.quotations);
   merged.customExpenseCategories = Array.from(new Set([...(loc.customExpenseCategories || []), ...(cld.customExpenseCategories || [])]));
 
   return normalizeFinLedger(merged);
@@ -1594,6 +1735,7 @@ async function syncCloudFinLedger(forceCloud) {
       render();
       if (activePage === 'financials') renderFinancialsPage();
       if (activePage === 'trips') renderTripsPage();
+      if (activePage === 'quotations') renderQuotationsPage();
       setSyncState(false, 'Synced ' + CHK + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       if (forceCloud) showToast('Pulled latest ledger from Cloud ' + CHK, 'success');
     }
@@ -2096,7 +2238,7 @@ async function sendWhatsAppReminder(taskId, balance) {
   const clientName = t.linked || t.name;
   const fallbackAutofillUrl = 'https://razorpay.me/@mustansirmalik/' + cleanAmt;
 
-  const buildMsg = (payUrl) => `${EMO.receipt} *Fee Reminder*\n\nDear Sir/Madam,\n\nA gentle reminder that your fee for *"${clientName}"* is pending.\n\n${EMO.money} *Amount Due:* ${RS}${cleanAmt}\n\n${EMO.point} *Pay securely here (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n\nWarm regards,\n*Mustannsirr Mallik*\n_Tax and Accounts Consultant, Indore_`;
+  const buildMsg = (payUrl) => `${EMO.receipt} *Fee Reminder \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nA gentle reminder that your fee for *"${clientName}"* is pending.\n\n${EMO.money} *Amount Due:* ${RS}${cleanAmt}\n\n${EMO.point} *Pay securely here (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal('WhatsApp Payment Reminder \u2014 ' + clientName, `
     <label>Client WhatsApp Number (optional &mdash; leave blank to pick in WhatsApp)</label>
@@ -2142,13 +2284,136 @@ function sendCustomLoanReminder(partyName, phone, balance) {
   }, 'Open in WhatsApp', 'Close');
 }
 
+function openBrandedPrintWindow(title, bodyHtml) {
+  const win = window.open('', '_blank', 'width=860,height=920');
+  if (!win) {
+    showToast('Please allow pop-ups to print or save as PDF', 'warn');
+    return;
+  }
+  win.document.open();
+  win.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>${escapeForHtml(title)}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1E1B4B; margin: 0; padding: 28px; background: #F5F6FB; }
+  .sheet { max-width: 780px; margin: 0 auto; background: #FFFFFF; border: 1px solid #E2E5F3; border-radius: 16px; padding: 30px 34px; box-shadow: 0 12px 32px rgba(30,27,75,0.08); }
+  .doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 16px; border-bottom: 2.5px solid #5B54D6; margin-bottom: 18px; }
+  .firm { font-size: 24px; font-weight: 800; color: #5B54D6; letter-spacing: -0.02em; line-height: 1.1; }
+  .consultant { font-size: 14.5px; font-weight: 700; color: #1E1B4B; margin-top: 4px; }
+  .sub { font-size: 12px; color: #6B7280; margin-top: 2px; }
+  .badge { display: inline-block; background: #5B54D6; color: #FFFFFF; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; padding: 5px 14px; border-radius: 999px; }
+  .meta { text-align: right; font-size: 12.5px; line-height: 1.6; }
+  .info-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-bottom: 18px; background: #F8F9FE; border: 1px solid #ECEEF8; border-radius: 12px; padding: 14px 16px; font-size: 13px; }
+  .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #6B7280; margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+  th { background: #EEF0FF; color: #312E81; font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 9px 10px; text-align: left; border-bottom: 1.5px solid #C7C4F8; }
+  td { padding: 10px; border-bottom: 1px solid #ECEEF8; vertical-align: top; }
+  .r { text-align: right; font-variant-numeric: tabular-nums; }
+  .totals { width: 300px; margin-left: auto; margin-top: 8px; }
+  .totals td { padding: 6px 10px; border-bottom: 1px solid #F1F3FA; }
+  .totals tr.grand td { background: #5B54D6; color: #FFFFFF; font-weight: 800; font-size: 14.5px; border: 0; }
+  .terms { margin-top: 18px; padding: 12px 14px; background: #FAFBFD; border: 1px solid #ECEEF8; border-radius: 10px; font-size: 12px; color: #4B5563; white-space: pre-wrap; line-height: 1.55; }
+  .sig-row { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 32px; padding-top: 14px; border-top: 1px dashed #D1D5DB; }
+  .sig-box { text-align: right; }
+  .sig-firm { font-size: 13px; font-weight: 800; color: #5B54D6; }
+  .sig-name { font-size: 13px; font-weight: 700; color: #1E1B4B; margin-top: 22px; }
+  .sig-role { font-size: 11px; color: #6B7280; }
+  .toolbar { max-width: 780px; margin: 0 auto 14px; display: flex; justify-content: flex-end; gap: 8px; }
+  .pbtn { background: #5B54D6; color: #FFFFFF; border: 0; border-radius: 10px; padding: 9px 16px; font-weight: 700; font-size: 13px; cursor: pointer; }
+  .pbtn.sec { background: #FFFFFF; color: #1E1B4B; border: 1px solid #D1D5DB; }
+  @media print {
+    body { background: #FFFFFF; padding: 0; }
+    .toolbar { display: none !important; }
+    .sheet { border: 0; box-shadow: none; padding: 10px 0; max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <button class="pbtn sec" onclick="window.close()">Close</button>
+    <button class="pbtn" onclick="window.print()">Print / Save PDF</button>
+  </div>
+  <div class="sheet">${bodyHtml}</div>
+</body>
+</html>`);
+  win.document.close();
+}
+
+function buildReceiptHtml(t) {
+  const bal = Math.max(0, (Number(t.payable) || 0) - (Number(t.received) || 0) - (Number(t.discount) || 0));
+  const invNo = String(t.invoice || '').split('|')[0].trim();
+  const rcpNo = 'RCP-' + (invNo ? invNo.replace(/^INV-/i, '') : new Date().toISOString().slice(0, 10).replace(/-/g, ''));
+  const dateStr = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return `
+    <div class="doc-head">
+      <div>
+        <div class="firm">${escapeForHtml(FIRM_NAME)}</div>
+        <div class="consultant">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sub">${escapeForHtml(FIRM_TAGLINE)}</div>
+      </div>
+      <div class="meta">
+        <div class="badge" style="background:#059669;">Payment Receipt</div>
+        <div style="margin-top:8px;"><strong>Receipt #:</strong> ${escapeForHtml(rcpNo)}</div>
+        <div><strong>Date:</strong> ${escapeForHtml(dateStr)}</div>
+        ${invNo ? `<div><strong>Ref Invoice:</strong> ${escapeForHtml(invNo)}</div>` : ''}
+      </div>
+    </div>
+    <div class="info-grid">
+      <div>
+        <div class="lbl">Received With Thanks From</div>
+        <div style="font-weight:700; font-size:15px;">${escapeForHtml(t.linked || t.name)}</div>
+        ${t.phone ? `<div class="sub">Phone: ${escapeForHtml(t.phone)}</div>` : ''}
+      </div>
+      <div>
+        <div class="lbl">Payment Summary</div>
+        <div style="font-size:16px; font-weight:800; color:#059669;">Received: ${inr(t.received || 0)}</div>
+        <div class="sub">Balance Due: <strong>${bal > 0 ? inr(bal) : 'Settled (Nil)'}</strong></div>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>Particulars / Service</th><th class="r">Total Billed</th><th class="r">Discount</th><th class="r">Amount Received</th><th class="r">Balance Due</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>${escapeForHtml(t.name)}</strong>${t.remark ? `<div class="sub">${escapeForHtml(t.remark)}</div>` : ''}</td>
+          <td class="r">${inr(t.payable || 0)}</td>
+          <td class="r">${inr(t.discount || 0)}</td>
+          <td class="r" style="font-weight:700; color:#059669;">${inr(t.received || 0)}</td>
+          <td class="r" style="font-weight:700; color:${bal > 0 ? '#E11D48' : '#059669'};">${bal > 0 ? inr(bal) : 'Nil'}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="sig-row">
+      <div class="sub">This is a computer-generated payment receipt.</div>
+      <div class="sig-box">
+        <div class="sig-firm">For ${escapeForHtml(FIRM_NAME)}</div>
+        <div class="sig-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sig-role">Authorized Signatory</div>
+      </div>
+    </div>
+  `;
+}
+
+function printReceipt(taskId) {
+  const t = tasks.find(x => x.id === taskId);
+  if (!t) return;
+  openBrandedPrintWindow(`Receipt - ${t.linked || t.name} - ${FIRM_NAME}`, buildReceiptHtml(t));
+}
+
 function offerReceipt(taskId) {
   const t = tasks.find(x => x.id === taskId);
   if (!t) return;
   const bal = Math.max(0, (t.payable || 0) - (t.received || 0) - (t.discount || 0));
   const invNo = String(t.invoice || '').split('|')[0].trim();
-  const msg = `${EMO.receipt} *Payment Receipt*\n\nDear Sir/Madam,\n\nWe have received *${RS}${moneyText(t.received)}* for *"${t.linked || t.name}"*.\n${EMO.money} *Balance Due:* ${RS}${moneyText(bal)}${invNo ? '\n' + EMO.doc + ' *Invoice:* ' + INVOICE_PAGE_BASE + encodeURIComponent(invNo) : ''}\n\nWarm regards,\n*Mustannsirr Mallik*`;
-  showModal('Send Payment Receipt', `
+  const idJs = escapeJsStr(taskId);
+  const msg = `${EMO.receipt} *Payment Receipt \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nWe have received *${RS}${moneyText(t.received)}* for *"${t.linked || t.name}"*.\n${EMO.money} *Balance Due:* ${RS}${moneyText(bal)}${invNo ? '\n' + EMO.doc + ' *Invoice:* ' + INVOICE_PAGE_BASE + encodeURIComponent(invNo) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
+  showModal('Payment Receipt \u2014 ' + FIRM_NAME, `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+      <span style="font-size:12px; font-weight:700; color:var(--accent);">${escapeForHtml(FIRM_NAME)} &bull; ${escapeForHtml(CONSULTANT_NAME)}</span>
+      <button type="button" class="btn btn-quiet" style="height:28px; font-size:11.5px; padding:0 10px;" onclick="printReceipt('${idJs}')">${ICON.print} Print / Save PDF</button>
+    </div>
     <div class="receipt-preview">${escapeForHtml(msg)}</div>
   `, () => {
     let p = (t.phone || '').replace(/[^0-9]/g, '');
@@ -2157,11 +2422,126 @@ function offerReceipt(taskId) {
   }, 'Open in WhatsApp', 'Close');
 }
 
+function buildInvoiceHtml(t) {
+  const payable = Number(t.payable) || 0;
+  const discount = Number(t.discount) || 0;
+  const received = Number(t.received) || 0;
+  const netPayable = Math.max(0, payable - discount);
+  const bal = Math.max(0, netPayable - received);
+  const invNo = String(t.invoice || 'DRAFT').split('|')[0].trim();
+  const dateStr = (t.dueDate ? new Date(t.dueDate) : new Date()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const payUrl = 'https://razorpay.me/@mustansirmalik/' + moneyText(bal);
+  return `
+    <div class="doc-head">
+      <div>
+        <div class="firm">${escapeForHtml(FIRM_NAME)}</div>
+        <div class="consultant">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sub">${escapeForHtml(FIRM_TAGLINE)}</div>
+      </div>
+      <div class="meta">
+        <div class="badge">Invoice</div>
+        <div style="margin-top:8px;"><strong>Invoice #:</strong> ${escapeForHtml(invNo)}</div>
+        <div><strong>Date:</strong> ${escapeForHtml(dateStr)}</div>
+        <div><strong>Status:</strong> <span style="color:${bal > 0 ? '#E11D48' : '#059669'}; font-weight:700;">${bal > 0 ? 'Balance Due' : 'Paid in Full'}</span></div>
+      </div>
+    </div>
+    <div class="info-grid">
+      <div>
+        <div class="lbl">Billed To</div>
+        <div style="font-weight:700; font-size:15px;">${escapeForHtml(t.linked || t.name)}</div>
+        ${t.phone ? `<div class="sub">Phone: ${escapeForHtml(t.phone)}</div>` : ''}
+      </div>
+      <div>
+        <div class="lbl">Amount Due</div>
+        <div style="font-size:18px; font-weight:800; color:${bal > 0 ? '#E11D48' : '#059669'};">${bal > 0 ? inr(bal) : 'Settled'}</div>
+        ${bal > 0 ? `<div class="sub">Online Pay: ${escapeForHtml(payUrl)}</div>` : ''}
+      </div>
+    </div>
+    <table>
+      <thead><tr><th style="width:44px;">#</th><th>Description of Professional Services</th><th class="r">Amount</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td><strong>${escapeForHtml(t.name)}</strong>${t.remark ? `<div class="sub">${escapeForHtml(t.remark)}</div>` : ''}</td>
+          <td class="r">${inr(payable)}</td>
+        </tr>
+      </tbody>
+    </table>
+    <table class="totals">
+      <tbody>
+        <tr><td>Subtotal</td><td class="r">${inr(payable)}</td></tr>
+        ${discount > 0 ? `<tr><td>Discount</td><td class="r">-${inr(discount)}</td></tr>` : ''}
+        <tr><td><strong>Net Payable</strong></td><td class="r"><strong>${inr(netPayable)}</strong></td></tr>
+        <tr><td>Amount Received</td><td class="r" style="color:#059669;">-${inr(received)}</td></tr>
+        <tr class="grand"><td>Balance Due</td><td class="r">${inr(bal)}</td></tr>
+      </tbody>
+    </table>
+    <div class="sig-row">
+      <div class="sub">Thank you for choosing ${escapeForHtml(FIRM_NAME)}.</div>
+      <div class="sig-box">
+        <div class="sig-firm">For ${escapeForHtml(FIRM_NAME)}</div>
+        <div class="sig-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sig-role">Authorized Signatory</div>
+      </div>
+    </div>
+  `;
+}
+
+function printInvoice(taskId) {
+  const t = tasks.find(x => x.id === taskId);
+  if (!t) return;
+  openBrandedPrintWindow(`Invoice ${t.invoice || ''} - ${t.linked || t.name} - ${FIRM_NAME}`, buildInvoiceHtml(t));
+}
+
+function openInvoicePreviewModal(taskId, hostedUrl) {
+  const t = tasks.find(x => x.id === taskId);
+  if (!t) return;
+  const bal = Math.max(0, (Number(t.payable) || 0) - (Number(t.received) || 0) - (Number(t.discount) || 0));
+  const invNo = String(t.invoice || '').split('|')[0].trim();
+  const idJs = escapeJsStr(taskId);
+  const webLink = hostedUrl || (INVOICE_PAGE_BASE + encodeURIComponent(invNo));
+  const waMsg = `${EMO.doc} *Invoice ${invNo} \u2014 ${FIRM_NAME}*\n\nDear *${t.linked || t.name}*,\n\nPlease find your invoice details for *"${t.name}"*:\n\n\u2022 *Total Billed:* ${inr(t.payable || 0)}\n\u2022 *Received:* ${inr(t.received || 0)}\n${EMO.money} *Balance Due:* ${inr(bal)}${bal > 0 ? '\n\n' + EMO.point + ' *Pay securely here:*\nhttps://razorpay.me/@mustansirmalik/' + moneyText(bal) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
+
+  showModal(`Invoice ${invNo} \u2014 ${FIRM_NAME}`, `
+    <div class="doc-paper">
+      <div class="doc-paper-head">
+        <div>
+          <div class="doc-firm-name">${escapeForHtml(FIRM_NAME)}</div>
+          <div class="doc-consultant-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <div class="doc-firm-sub">${escapeForHtml(FIRM_TAGLINE)}</div>
+        </div>
+        <div style="text-align:right;">
+          <span class="doc-type-badge">Invoice</span>
+          <div style="font-size:12px; font-weight:700; margin-top:6px;">${escapeForHtml(invNo)}</div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:12.5px; margin-bottom:10px;">
+        <div><span style="color:var(--muted);">Client:</span> <strong>${escapeForHtml(t.linked || t.name)}</strong></div>
+        <div><span style="color:var(--muted);">Service:</span> ${escapeForHtml(t.name)}</div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; background:var(--sheet-alt); padding:10px; border-radius:10px; font-size:12px; text-align:center;">
+        <div><div style="color:var(--muted); font-size:10.5px;">Billed</div><strong class="stmt-mono">${inr(t.payable || 0)}</strong></div>
+        <div><div style="color:var(--muted); font-size:10.5px;">Received</div><strong class="stmt-mono" style="color:var(--green);">${inr(t.received || 0)}</strong></div>
+        <div><div style="color:var(--muted); font-size:10.5px;">Balance</div><strong class="stmt-mono" style="color:${bal > 0 ? 'var(--red)' : 'var(--green)'};">${bal > 0 ? inr(bal) : 'Settled'}</strong></div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:12px;">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="printInvoice('${idJs}')">${ICON.print} Print / Save PDF</button>
+        ${(Number(t.received) || 0) > 0 ? `<button type="button" class="btn btn-quiet" onclick="printReceipt('${idJs}')">${ICON.doc} Print Receipt</button>` : ''}
+        <button type="button" class="btn btn-quiet" onclick="window.open('${escapeJsStr(webLink)}','_blank')">Web Link</button>
+      </div>
+    </div>
+  `, () => {
+    let p = (t.phone || '').replace(/[^0-9]/g, '');
+    if (p.length === 10) p = '91' + p;
+    window.open('https://api.whatsapp.com/send?' + (p ? 'phone=' + p + '&' : '') + 'text=' + encodeURIComponent(waMsg), '_blank');
+  }, 'Send on WhatsApp', 'Close', true);
+}
+
 async function generateOrOpenInvoice(taskId) {
   const t = tasks.find(x => x.id === taskId);
   if (!t) return;
   if (t.invoice) {
-    window.open(INVOICE_PAGE_BASE + encodeURIComponent(t.invoice), '_blank');
+    openInvoicePreviewModal(taskId);
     return;
   }
   const bal = Math.max(0, (t.payable || 0) - (t.received || 0) - (t.discount || 0));
@@ -2177,7 +2557,7 @@ async function generateOrOpenInvoice(taskId) {
       saveTasks();
       render();
       if (activePage === 'invoices') renderInvoicesPage();
-      window.open(data.invoiceUrl || (INVOICE_PAGE_BASE + encodeURIComponent(data.invoiceNumber)), '_blank');
+      openInvoicePreviewModal(taskId, data.invoiceUrl);
       return;
     }
   } catch (e) {}
@@ -2185,7 +2565,7 @@ async function generateOrOpenInvoice(taskId) {
   saveTasks();
   render();
   if (activePage === 'invoices') renderInvoicesPage();
-  window.open(INVOICE_PAGE_BASE + encodeURIComponent(t.invoice), '_blank');
+  openInvoicePreviewModal(taskId);
 }
 
 // ---- Financials Modals ----
@@ -3395,11 +3775,13 @@ function switchPage(page) {
   document.getElementById('tasksView').style.display = page === 'tasks' ? 'block' : 'none';
   document.getElementById('financialsView').style.display = page === 'financials' ? 'block' : 'none';
   document.getElementById('invoicesView').style.display = page === 'invoices' ? 'block' : 'none';
+  document.getElementById('quotationsView').style.display = page === 'quotations' ? 'block' : 'none';
   document.getElementById('tripsView').style.display = page === 'trips' ? 'block' : 'none';
 
   document.getElementById('tabTasks').classList.toggle('active', page === 'tasks');
   document.getElementById('tabFinancials').classList.toggle('active', page === 'financials');
   document.getElementById('tabInvoices').classList.toggle('active', page === 'invoices');
+  document.getElementById('tabQuotations').classList.toggle('active', page === 'quotations');
   document.getElementById('tabTrips').classList.toggle('active', page === 'trips');
 
   if (page === 'financials') {
@@ -3407,6 +3789,10 @@ function switchPage(page) {
     syncCloudFinLedger();
   }
   if (page === 'invoices') renderInvoicesPage();
+  if (page === 'quotations') {
+    renderQuotationsPage();
+    syncCloudFinLedger();
+  }
   if (page === 'trips') {
     renderTripsPage();
     syncCloudFinLedger();
@@ -3468,6 +3854,7 @@ function renderInvoicesPage() {
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <input type="text" value="${escapeForHtml(invSearch)}" placeholder="Search client or invoice #..." oninput="onInvSearch(this.value)" style="height:36px; border:1px solid var(--rule); border-radius:999px; padding:0 14px; font-size:12.5px; outline:none; background:#fff;">
+        <button type="button" class="btn btn-primary" onclick="switchPage('quotations'); openQuotationModal();">+ Make Quotation</button>
         <button type="button" class="btn btn-quiet" onclick="exportInvoicesCsv()">${ICON.download} Export CSV</button>
       </div>
     </div>
@@ -3502,12 +3889,557 @@ function renderInvoicesPage() {
                     <td class="text-right stmt-mono" style="color:${bal > 0 ? 'var(--red)' : 'var(--green)'};">${bal > 0 ? inr(bal) : 'Settled ' + CHK}</td>
                     <td style="white-space:nowrap; display:flex; gap:4px; flex-wrap:wrap;">
                       <button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="generateOrOpenInvoice('${idJs}')">${t.invoice ? 'View Invoice' : 'Issue Invoice'}</button>
+                      ${(Number(t.received) || 0) > 0 ? `<button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="offerReceipt('${idJs}')">Receipt</button>` : ''}
                       ${bal > 0 ? `<button type="button" class="btn btn-wa" style="height:26px; font-size:11px; padding:0 8px;" onclick="sendWhatsAppReminder('${idJs}', ${bal})">Remind</button>` : ''}
                       ${bal > 0 ? `<button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="copyPayLink(${bal})">Copy Link</button>` : ''}
                     </td>
                   </tr>
                 `;
               }).join('') : `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:20px;">No invoices match your filter.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+
+// ---- Customer Quotation Maker (Royal Consultancy — Mustannsirr Mallik) ----
+function setQuoteFilter(f) {
+  quoteFilter = f;
+  renderQuotationsPage();
+}
+
+function onQuoteSearch(v) {
+  quoteSearch = v || '';
+  renderQuotationsPage();
+}
+
+function nextQuotationNumber(ledger) {
+  const ym = new Date().toISOString().slice(0, 7);
+  const existing = (ledger.quotations || []).filter(q => q && String(q.quoteNo || '').startsWith('QTN-' + ym));
+  const seq = String(existing.length + 1).padStart(3, '0');
+  return `QTN-${ym}-${seq}`;
+}
+
+function calcQuotationTotals(q) {
+  const items = Array.isArray(q.items) ? q.items : [];
+  const subtotal = items.reduce((s, it) => s + ((Number(it.qty) || 0) * (Number(it.rate) || 0)), 0);
+  const discount = Math.max(0, Number(q.discount) || 0);
+  const taxable = Math.max(0, subtotal - discount);
+  const gstPct = Math.max(0, Number(q.gstPct) || 0);
+  const gstAmt = Math.round(taxable * gstPct) / 100;
+  const grandTotal = Math.round((taxable + gstAmt) * 100) / 100;
+  return { subtotal, discount, taxable, gstPct, gstAmt, grandTotal };
+}
+
+function addQuoteItemRow(desc = '', qty = 1, rate = '') {
+  const tbody = document.getElementById('qItemsBody');
+  if (!tbody) return;
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input type="text" class="qi-desc" value="${escapeForHtml(desc)}" placeholder="Service / Deliverable description"></td>
+    <td style="width:68px;"><input type="number" class="qi-qty" value="${escapeForHtml(qty)}" min="0" step="any" oninput="recalcQuoteModal()"></td>
+    <td style="width:105px;"><input type="number" class="qi-rate" value="${escapeForHtml(rate)}" min="0" step="any" placeholder="0" oninput="recalcQuoteModal()"></td>
+    <td class="stmt-mono qi-amt" style="width:92px; text-align:right; padding-right:8px;">&#8377;0</td>
+    <td style="width:30px; text-align:center;"><button type="button" class="act del" onclick="this.closest('tr').remove(); recalcQuoteModal();">${ICON.x}</button></td>
+  `;
+  tbody.appendChild(tr);
+  recalcQuoteModal();
+}
+
+function recalcQuoteModal() {
+  const rows = Array.from(document.querySelectorAll('#qItemsBody tr'));
+  let subtotal = 0;
+  rows.forEach(tr => {
+    const qty = parseFloat(tr.querySelector('.qi-qty')?.value) || 0;
+    const rate = parseFloat(tr.querySelector('.qi-rate')?.value) || 0;
+    const amt = Math.round(qty * rate * 100) / 100;
+    subtotal += amt;
+    const cell = tr.querySelector('.qi-amt');
+    if (cell) cell.textContent = inr(amt);
+  });
+  const discount = Math.max(0, parseFloat(document.getElementById('qDiscount')?.value) || 0);
+  const gstPct = Math.max(0, parseFloat(document.getElementById('qGstPct')?.value) || 0);
+  const taxable = Math.max(0, subtotal - discount);
+  const gstAmt = Math.round(taxable * gstPct) / 100;
+  const grand = Math.round((taxable + gstAmt) * 100) / 100;
+  const sumEl = document.getElementById('qLiveTotals');
+  if (sumEl) {
+    sumEl.innerHTML = `
+      <span style="font-size:12px; color:var(--muted);">Subtotal: <strong class="stmt-mono" style="color:var(--ink);">${inr(subtotal)}</strong>${discount > 0 ? ' &bull; Disc: -' + inr(discount) : ''}${gstPct > 0 ? ' &bull; GST (' + gstPct + '%): +' + inr(gstAmt) : ''}</span>
+      <span style="font-size:15px; font-weight:800; color:var(--accent);">Total: <span class="stmt-mono">${inr(grand)}</span></span>
+    `;
+  }
+}
+
+function openQuotationModal(editId) {
+  const ledger = getFinLedger();
+  const existing = editId ? (ledger.quotations || []).find(x => x.id === editId) : null;
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const validDefault = new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10);
+  const q = existing || {
+    quoteNo: nextQuotationNumber(ledger),
+    date: todayStr,
+    validUntil: validDefault,
+    status: 'Draft',
+    customerName: '',
+    customerPhone: '',
+    customerAddress: '',
+    subject: '',
+    items: [{ desc: '', qty: 1, rate: '' }],
+    discount: 0,
+    gstPct: 0,
+    terms: '1. This quotation is valid for 15 days from the date of issue.\n2. 50% advance payment to initiate work; balance upon completion.\n3. Government / portal statutory fees, if any, are payable as actuals.'
+  };
+
+  showModal(existing ? `Edit Quotation ${q.quoteNo}` : `+ New Quotation \u2014 ${FIRM_NAME}`, `
+    <div style="font-size:11.5px; font-weight:700; color:var(--accent); margin-bottom:10px;">
+      Issuing as: ${escapeForHtml(FIRM_NAME)} &bull; ${escapeForHtml(CONSULTANT_NAME)}
+    </div>
+    <div class="q-form-grid">
+      <div>
+        <label>Quotation #</label>
+        <input type="text" id="qNo" value="${escapeForHtml(q.quoteNo)}">
+      </div>
+      <div>
+        <label>Status</label>
+        <select id="qStatus">
+          ${['Draft', 'Sent', 'Accepted', 'Converted', 'Declined'].map(s => `<option value="${s}" ${q.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label>Date</label>
+        <input type="date" id="qDate" value="${escapeForHtml(q.date || todayStr)}">
+      </div>
+      <div>
+        <label>Valid Until</label>
+        <input type="date" id="qValidUntil" value="${escapeForHtml(q.validUntil || validDefault)}">
+      </div>
+      <div>
+        <label>Customer / Firm Name *</label>
+        <input type="text" id="qCustName" value="${escapeForHtml(q.customerName || '')}" placeholder="e.g. M/s ABC Traders">
+      </div>
+      <div>
+        <label>Customer Phone (WhatsApp)</label>
+        <input type="tel" id="qCustPhone" value="${escapeForHtml(q.customerPhone || '')}" placeholder="e.g. 9876543210">
+      </div>
+      <div class="q-full">
+        <label>Customer Address / GSTIN (Optional)</label>
+        <input type="text" id="qCustAddr" value="${escapeForHtml(q.customerAddress || '')}" placeholder="City / Address / GSTIN">
+      </div>
+      <div class="q-full">
+        <label>Subject / Proposal Title</label>
+        <input type="text" id="qSubject" value="${escapeForHtml(q.subject || '')}" placeholder="e.g. GST Registration, ITR Filing & Monthly Accounting">
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+      <label style="margin:0;">Line Items / Services</label>
+      <button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 9px;" onclick="addQuoteItemRow()">+ Add Row</button>
+    </div>
+    <div class="quote-items-wrap">
+      <table class="quote-items-table">
+        <thead><tr><th>Service Description</th><th>Qty</th><th>Rate (&#8377;)</th><th style="text-align:right;">Amount</th><th></th></tr></thead>
+        <tbody id="qItemsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="q-form-grid">
+      <div>
+        <label>Discount (&#8377;)</label>
+        <input type="number" id="qDiscount" value="${Number(q.discount) || 0}" min="0" step="any" oninput="recalcQuoteModal()">
+      </div>
+      <div>
+        <label>GST (%)</label>
+        <select id="qGstPct" onchange="recalcQuoteModal()">
+          ${[0, 5, 12, 18].map(g => `<option value="${g}" ${Number(q.gstPct) === g ? 'selected' : ''}>${g === 0 ? '0% (No GST)' : g + '% GST'}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+
+    <div class="quote-totals-bar" id="qLiveTotals"></div>
+
+    <label>Terms &amp; Conditions / Notes</label>
+    <textarea id="qTerms" rows="3" style="height:auto; padding:8px 10px;">${escapeForHtml(q.terms || '')}</textarea>
+  `, () => {
+    const customerName = (document.getElementById('qCustName').value || '').trim();
+    if (!customerName) {
+      showToast('Please enter the Customer Name', 'warn');
+      return false;
+    }
+    const items = Array.from(document.querySelectorAll('#qItemsBody tr')).map(tr => ({
+      desc: (tr.querySelector('.qi-desc')?.value || '').trim(),
+      qty: parseFloat(tr.querySelector('.qi-qty')?.value) || 0,
+      rate: parseFloat(tr.querySelector('.qi-rate')?.value) || 0
+    })).filter(it => it.desc || it.rate > 0);
+    if (!items.length) {
+      showToast('Add at least one service line item', 'warn');
+      return false;
+    }
+
+    const fresh = getFinLedger();
+    const record = {
+      id: existing ? existing.id : ('qtn_' + Date.now()),
+      quoteNo: (document.getElementById('qNo').value || '').trim() || nextQuotationNumber(fresh),
+      date: document.getElementById('qDate').value || todayStr,
+      validUntil: document.getElementById('qValidUntil').value || validDefault,
+      status: document.getElementById('qStatus').value || 'Draft',
+      customerName,
+      customerPhone: (document.getElementById('qCustPhone').value || '').trim(),
+      customerAddress: (document.getElementById('qCustAddr').value || '').trim(),
+      subject: (document.getElementById('qSubject').value || '').trim() || items[0].desc,
+      items,
+      discount: Math.max(0, parseFloat(document.getElementById('qDiscount').value) || 0),
+      gstPct: Math.max(0, parseFloat(document.getElementById('qGstPct').value) || 0),
+      terms: (document.getElementById('qTerms').value || '').trim(),
+      updatedAt: Date.now()
+    };
+
+    if (existing) {
+      const idx = fresh.quotations.findIndex(x => x.id === existing.id);
+      if (idx !== -1) fresh.quotations[idx] = record;
+      else fresh.quotations.push(record);
+    } else {
+      fresh.quotations.push(record);
+    }
+
+    saveFinLedger(fresh);
+    updateFinNavBadge();
+    renderQuotationsPage();
+    showToast(existing ? 'Quotation updated ' + CHK : 'Quotation created ' + CHK, 'success');
+  }, existing ? 'Update Quotation' : 'Save Quotation', 'Cancel', true);
+
+  (q.items && q.items.length ? q.items : [{ desc: '', qty: 1, rate: '' }]).forEach(it => {
+    addQuoteItemRow(it.desc || '', it.qty ?? 1, it.rate ?? '');
+  });
+}
+
+function buildQuotationHtml(q) {
+  const t = calcQuotationTotals(q);
+  const fmtD = (s) => {
+    if (!s) return '';
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? s : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+  return `
+    <div class="doc-head">
+      <div>
+        <div class="firm">${escapeForHtml(FIRM_NAME)}</div>
+        <div class="consultant">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sub">${escapeForHtml(FIRM_TAGLINE)}</div>
+      </div>
+      <div class="meta">
+        <div class="badge">Quotation</div>
+        <div style="margin-top:8px;"><strong>Quotation #:</strong> ${escapeForHtml(q.quoteNo)}</div>
+        <div><strong>Date:</strong> ${escapeForHtml(fmtD(q.date))}</div>
+        ${q.validUntil ? `<div><strong>Valid Until:</strong> ${escapeForHtml(fmtD(q.validUntil))}</div>` : ''}
+      </div>
+    </div>
+    <div class="info-grid">
+      <div>
+        <div class="lbl">Quotation Prepared For</div>
+        <div style="font-weight:700; font-size:15px;">${escapeForHtml(q.customerName)}</div>
+        ${q.customerAddress ? `<div class="sub">${escapeForHtml(q.customerAddress)}</div>` : ''}
+        ${q.customerPhone ? `<div class="sub">Phone: ${escapeForHtml(q.customerPhone)}</div>` : ''}
+      </div>
+      <div>
+        <div class="lbl">Subject</div>
+        <div style="font-weight:700;">${escapeForHtml(q.subject || 'Professional Consultancy Services')}</div>
+        <div class="sub" style="margin-top:4px;">Status: <strong>${escapeForHtml(q.status || 'Draft')}</strong></div>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:40px;">#</th>
+          <th>Service Description</th>
+          <th class="r" style="width:70px;">Qty</th>
+          <th class="r" style="width:110px;">Rate</th>
+          <th class="r" style="width:120px;">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${(q.items || []).map((it, idx) => {
+          const amt = Math.round((Number(it.qty) || 0) * (Number(it.rate) || 0) * 100) / 100;
+          return `<tr>
+            <td>${idx + 1}</td>
+            <td><strong>${escapeForHtml(it.desc)}</strong></td>
+            <td class="r">${escapeForHtml(it.qty)}</td>
+            <td class="r">${inr(it.rate)}</td>
+            <td class="r"><strong>${inr(amt)}</strong></td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+    <table class="totals">
+      <tbody>
+        <tr><td>Subtotal</td><td class="r">${inr(t.subtotal)}</td></tr>
+        ${t.discount > 0 ? `<tr><td>Discount</td><td class="r">-${inr(t.discount)}</td></tr>` : ''}
+        ${t.gstPct > 0 ? `<tr><td>GST (${t.gstPct}%)</td><td class="r">+${inr(t.gstAmt)}</td></tr>` : ''}
+        <tr class="grand"><td>Total Estimate</td><td class="r">${inr(t.grandTotal)}</td></tr>
+      </tbody>
+    </table>
+    ${q.terms ? `<div class="terms"><strong>Terms &amp; Conditions:</strong>\n${escapeForHtml(q.terms)}</div>` : ''}
+    <div class="sig-row">
+      <div class="sub">We look forward to serving you. Please reply to confirm acceptance.</div>
+      <div class="sig-box">
+        <div class="sig-firm">For ${escapeForHtml(FIRM_NAME)}</div>
+        <div class="sig-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sig-role">Authorized Signatory</div>
+      </div>
+    </div>
+  `;
+}
+
+function printQuotation(id) {
+  const ledger = getFinLedger();
+  const q = (ledger.quotations || []).find(x => x.id === id);
+  if (!q) return;
+  openBrandedPrintWindow(`Quotation ${q.quoteNo} - ${q.customerName} - ${FIRM_NAME}`, buildQuotationHtml(q));
+}
+
+function sendQuotationWhatsApp(id) {
+  const ledger = getFinLedger();
+  const q = (ledger.quotations || []).find(x => x.id === id);
+  if (!q) return;
+  const t = calcQuotationTotals(q);
+  const itemLines = (q.items || []).map((it, i) => {
+    const amt = Math.round((Number(it.qty) || 0) * (Number(it.rate) || 0) * 100) / 100;
+    return `${i + 1}. ${it.desc}${Number(it.qty) !== 1 ? ' (x' + it.qty + ')' : ''} \u2014 *${inr(amt)}*`;
+  }).join('\n');
+
+  const msg = `${EMO.doc} *QUOTATION \u2014 ${FIRM_NAME}*\n*Quote #:* ${q.quoteNo}\n*Date:* ${q.date}${q.validUntil ? ' | *Valid Until:* ' + q.validUntil : ''}\n\nDear *${q.customerName}*,\n\nPlease find our quotation for *${q.subject || 'Professional Services'}*:\n\n${itemLines}\n${t.discount > 0 ? '\nDiscount: -' + inr(t.discount) : ''}${t.gstPct > 0 ? '\nGST (' + t.gstPct + '%): +' + inr(t.gstAmt) : ''}\n${EMO.money} *Total Estimate: ${inr(t.grandTotal)}*${q.terms ? '\n\n*Terms:*\n' + q.terms : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
+
+  showModal(`Send Quotation ${q.quoteNo} on WhatsApp`, `
+    <label>Customer WhatsApp Number (optional &mdash; leave blank to pick in WhatsApp)</label>
+    <input type="tel" id="qWaPhone" value="${escapeForHtml(q.customerPhone || '')}" placeholder="e.g. 9876543210">
+    <div class="receipt-preview">${escapeForHtml(msg)}</div>
+  `, () => {
+    let raw = (document.getElementById('qWaPhone').value || '').replace(/[^0-9]/g, '');
+    const fresh = getFinLedger();
+    const target = (fresh.quotations || []).find(x => x.id === id);
+    if (target) {
+      if (raw) target.customerPhone = raw;
+      if (target.status === 'Draft') target.status = 'Sent';
+      saveFinLedger(fresh);
+      renderQuotationsPage();
+    }
+    if (raw.length === 10) raw = '91' + raw;
+    window.open('https://api.whatsapp.com/send?' + (raw ? 'phone=' + raw + '&' : '') + 'text=' + encodeURIComponent(msg), '_blank');
+  }, 'Open in WhatsApp', 'Close');
+}
+
+function previewQuotation(id) {
+  const ledger = getFinLedger();
+  const q = (ledger.quotations || []).find(x => x.id === id);
+  if (!q) return;
+  const t = calcQuotationTotals(q);
+  const idJs = escapeJsStr(id);
+  showModal(`Quotation ${q.quoteNo} \u2014 ${FIRM_NAME}`, `
+    <div class="doc-paper">
+      <div class="doc-paper-head">
+        <div>
+          <div class="doc-firm-name">${escapeForHtml(FIRM_NAME)}</div>
+          <div class="doc-consultant-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <div class="doc-firm-sub">${escapeForHtml(FIRM_TAGLINE)}</div>
+        </div>
+        <div style="text-align:right;">
+          <span class="doc-type-badge">Quotation</span>
+          <div style="font-size:12px; font-weight:700; margin-top:6px;">${escapeForHtml(q.quoteNo)}</div>
+          <div style="font-size:11px; color:var(--muted);">Date: ${escapeForHtml(q.date)}${q.validUntil ? ' &bull; Valid: ' + escapeForHtml(q.validUntil) : ''}</div>
+        </div>
+      </div>
+      <div style="font-size:12.5px; margin-bottom:10px;">
+        <div><span style="color:var(--muted);">Prepared For:</span> <strong>${escapeForHtml(q.customerName)}</strong>${q.customerPhone ? ' (' + escapeForHtml(q.customerPhone) + ')' : ''}</div>
+        ${q.customerAddress ? `<div style="font-size:11.5px; color:var(--muted);">${escapeForHtml(q.customerAddress)}</div>` : ''}
+        <div style="margin-top:4px;"><span style="color:var(--muted);">Subject:</span> <strong>${escapeForHtml(q.subject || '')}</strong></div>
+      </div>
+      <table class="stmt-table" style="margin-bottom:10px;">
+        <thead><tr><th>Service</th><th class="text-right">Qty</th><th class="text-right">Rate</th><th class="text-right">Amount</th></tr></thead>
+        <tbody>
+          ${(q.items || []).map(it => {
+            const amt = Math.round((Number(it.qty) || 0) * (Number(it.rate) || 0) * 100) / 100;
+            return `<tr><td>${escapeForHtml(it.desc)}</td><td class="text-right">${escapeForHtml(it.qty)}</td><td class="text-right stmt-mono">${inr(it.rate)}</td><td class="text-right stmt-mono">${inr(amt)}</td></tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:var(--accent-soft); padding:10px 12px; border-radius:10px;">
+        <span style="font-size:11.5px; color:var(--muted);">Sub: ${inr(t.subtotal)}${t.discount > 0 ? ' &bull; Disc: -' + inr(t.discount) : ''}${t.gstPct > 0 ? ' &bull; GST ' + t.gstPct + '%: +' + inr(t.gstAmt) : ''}</span>
+        <strong style="font-size:15px; color:var(--accent);" class="stmt-mono">Total: ${inr(t.grandTotal)}</strong>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:12px;">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="printQuotation('${idJs}')">${ICON.print} Print / Save PDF</button>
+        <button type="button" class="btn btn-wa" onclick="closeModal(); sendQuotationWhatsApp('${idJs}')">WhatsApp</button>
+        ${q.status !== 'Converted' ? `<button type="button" class="btn btn-quiet" onclick="closeModal(); convertQuotationToInvoice('${idJs}')">Convert to Invoice</button>` : ''}
+      </div>
+    </div>
+  `, null, null, 'Close', true);
+}
+
+function convertQuotationToInvoice(id) {
+  const ledger = getFinLedger();
+  const q = (ledger.quotations || []).find(x => x.id === id);
+  if (!q) return;
+  const t = calcQuotationTotals(q);
+  showModal(`Convert ${q.quoteNo} to Invoice / Fee?`, `
+    <div class="hint">Creates a Fee &amp; Invoice entry for <strong>${escapeForHtml(q.customerName)}</strong> of <strong>${inr(t.grandTotal)}</strong> and marks this quotation as <strong>Converted</strong>.</div>
+    <label>Advance Received Now (&#8377;)</label>
+    <input type="number" id="convReceived" value="0" min="0" step="any">
+  `, () => {
+    const received = Math.max(0, parseFloat(document.getElementById('convReceived').value) || 0);
+    const feeTask = {
+      id: 'u' + Date.now(),
+      name: q.subject || (q.items && q.items[0] ? q.items[0].desc : q.customerName),
+      type: 'fee',
+      cat: 'FEES',
+      feeCat: 'OWN',
+      due: '',
+      dueDate: new Date().toISOString(),
+      done: received >= t.grandTotal && t.grandTotal > 0,
+      urgent: false,
+      payable: t.grandTotal,
+      received,
+      discount: 0,
+      linked: q.customerName,
+      phone: q.customerPhone || '',
+      invoice: '',
+      remark: `Converted from ${q.quoteNo} (${FIRM_NAME})`
+    };
+    tasks.push(feeTask);
+    saveTasks();
+
+    const fresh = getFinLedger();
+    const target = (fresh.quotations || []).find(x => x.id === id);
+    if (target) target.status = 'Converted';
+    if (received > 0) fresh.bankSlice = (Number(fresh.bankSlice) || 0) + received;
+    saveFinLedger(fresh);
+
+    render();
+    renderQuotationsPage();
+    renderInvoicesPage();
+    showToast('Converted to Invoice / Fee ' + CHK, 'success');
+    pushFeeToCalendar(feeTask.name, feeTask.payable, feeTask.received, feeTask.linked, feeTask.phone, 'OWN').then(calId => {
+      if (calId) { feeTask.id = calId; saveTasks(); }
+    });
+  }, 'Convert Now', 'Cancel');
+}
+
+function deleteQuotation(id) {
+  const ledger = getFinLedger();
+  const q = (ledger.quotations || []).find(x => x.id === id);
+  if (!q) return;
+  showModal(`Delete Quotation ${q.quoteNo}?`, `<div class="hint">Removes quotation for <strong>${escapeForHtml(q.customerName)}</strong>.</div>`, () => {
+    const fresh = getFinLedger();
+    fresh.quotations = (fresh.quotations || []).filter(x => x.id !== id);
+    fresh.deletedIds.push(id);
+    saveFinLedger(fresh);
+    updateFinNavBadge();
+    renderQuotationsPage();
+    showToast('Quotation deleted', 'warn');
+  }, 'Delete', 'Cancel');
+}
+
+function exportQuotationsCsv() {
+  const ledger = getFinLedger();
+  const list = ledger.quotations || [];
+  const rows = [['Quote #', 'Date', 'Valid Until', 'Customer', 'Phone', 'Subject', 'Subtotal', 'Discount', 'GST %', 'Grand Total', 'Status']];
+  list.forEach(q => {
+    const t = calcQuotationTotals(q);
+    rows.push([q.quoteNo, q.date, q.validUntil || '', q.customerName, q.customerPhone || '', q.subject || '', t.subtotal, t.discount, t.gstPct, t.grandTotal, q.status || 'Draft']);
+  });
+  const csv = rows.map(r => r.map(csvCell).join(',')).join('\n');
+  downloadFile(`royal-consultancy-quotations-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv');
+  showToast('Quotations CSV exported ' + CHK, 'success');
+}
+
+function renderQuotationsPage() {
+  const el = document.getElementById('quotationsView');
+  if (!el) return;
+  const ledger = getFinLedger();
+  const allQuotes = Array.isArray(ledger.quotations) ? ledger.quotations : [];
+  const totalQuoted = allQuotes.reduce((s, q) => s + calcQuotationTotals(q).grandTotal, 0);
+  const wonValue = allQuotes.filter(q => q.status === 'Accepted' || q.status === 'Converted').reduce((s, q) => s + calcQuotationTotals(q).grandTotal, 0);
+  const pendingCount = allQuotes.filter(q => q.status === 'Draft' || q.status === 'Sent').length;
+
+  const s = quoteSearch.trim().toLowerCase();
+  const filtered = allQuotes.filter(q => {
+    if (quoteFilter !== 'all' && (q.status || 'Draft').toLowerCase() !== quoteFilter) return false;
+    if (s) {
+      const hay = [q.quoteNo, q.customerName, q.customerPhone, q.subject].join(' ').toLowerCase();
+      if (!hay.includes(s)) return false;
+    }
+    return true;
+  }).slice().reverse();
+
+  el.innerHTML = `
+    <div class="fin-hero-grid">
+      <div class="fin-card"><div class="f-lbl">Total Quotations</div><div class="f-val">${allQuotes.length}</div><div class="f-sub">${escapeForHtml(FIRM_NAME)} &bull; ${escapeForHtml(CONSULTANT_NAME)}</div></div>
+      <div class="fin-card"><div class="f-lbl">Total Quoted Value</div><div class="f-val" style="color:var(--accent);">${inr(totalQuoted)}</div><div class="f-sub">All proposals</div></div>
+      <div class="fin-card"><div class="f-lbl">Accepted / Converted</div><div class="f-val" style="color:var(--green);">${inr(wonValue)}</div><div class="f-sub">Confirmed business</div></div>
+      <div class="fin-card"><div class="f-lbl">Open Follow-ups</div><div class="f-val" style="color:var(--amber);">${pendingCount}</div><div class="f-sub">Draft &amp; Sent quotes</div></div>
+    </div>
+
+    <div class="filter-toolbar">
+      <div class="filters seg" style="max-width:480px;">
+        <button class="filter-btn ${quoteFilter === 'all' ? 'active' : ''}" onclick="setQuoteFilter('all')">All (${allQuotes.length})</button>
+        <button class="filter-btn ${quoteFilter === 'draft' ? 'active' : ''}" onclick="setQuoteFilter('draft')">Draft</button>
+        <button class="filter-btn ${quoteFilter === 'sent' ? 'active' : ''}" onclick="setQuoteFilter('sent')">Sent</button>
+        <button class="filter-btn ${quoteFilter === 'accepted' ? 'active' : ''}" onclick="setQuoteFilter('accepted')">Accepted</button>
+        <button class="filter-btn ${quoteFilter === 'converted' ? 'active' : ''}" onclick="setQuoteFilter('converted')">Converted</button>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <input type="text" value="${escapeForHtml(quoteSearch)}" placeholder="Search customer or quote #..." oninput="onQuoteSearch(this.value)" style="height:36px; border:1px solid var(--rule); border-radius:999px; padding:0 14px; font-size:12.5px; outline:none; background:#fff;">
+        <button type="button" class="btn btn-quiet" onclick="exportQuotationsCsv()">${ICON.download} CSV</button>
+        <button type="button" class="btn btn-primary" onclick="openQuotationModal()">+ New Quotation</button>
+      </div>
+    </div>
+
+    <div class="statement-sheet">
+      <div class="statement-header" style="background:linear-gradient(120deg, #4F46E5 0%, #7C3AED 100%);">
+        <h3>${ICON.doc} Customer Quotations &mdash; ${escapeForHtml(FIRM_NAME)}</h3>
+        <span style="font-size:11px; opacity:0.92;">${filtered.length} of ${allQuotes.length} Quotation(s)</span>
+      </div>
+      <div class="statement-body">
+        <div class="table-responsive">
+          <table class="stmt-table">
+            <thead>
+              <tr>
+                <th>Quote # &amp; Date</th>
+                <th>Customer &amp; Subject</th>
+                <th>Status</th>
+                <th class="text-right">Estimate (&#8377;)</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.length ? filtered.map(q => {
+                const t = calcQuotationTotals(q);
+                const idJs = escapeJsStr(q.id);
+                const st = (q.status || 'Draft');
+                return `
+                  <tr>
+                    <td style="white-space:nowrap;">
+                      <strong style="color:var(--accent);">${escapeForHtml(q.quoteNo)}</strong><br>
+                      <small style="color:var(--muted);">${escapeForHtml(q.date || '')}</small>
+                    </td>
+                    <td>
+                      <strong>${escapeForHtml(q.customerName)}</strong>${q.customerPhone ? ` <small style="color:var(--muted);">(${escapeForHtml(q.customerPhone)})</small>` : ''}<br>
+                      <small style="color:var(--muted);">${escapeForHtml(q.subject || '')} &bull; ${(q.items || []).length} item(s)</small>
+                    </td>
+                    <td><span class="q-status ${st.toLowerCase()}">${escapeForHtml(st)}</span></td>
+                    <td class="text-right stmt-mono"><strong>${inr(t.grandTotal)}</strong></td>
+                    <td style="white-space:nowrap; display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                      <button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="previewQuotation('${idJs}')">Preview / PDF</button>
+                      <button type="button" class="btn btn-wa" style="height:26px; font-size:11px; padding:0 8px;" onclick="sendQuotationWhatsApp('${idJs}')">WhatsApp</button>
+                      ${st !== 'Converted' ? `<button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="convertQuotationToInvoice('${idJs}')">To Invoice</button>` : ''}
+                      <button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="openQuotationModal('${idJs}')">Edit</button>
+                      <button type="button" class="act del" onclick="deleteQuotation('${idJs}')">${ICON.x}</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:24px;">No quotations yet. Click <strong>+ New Quotation</strong> to create your first branded estimate for ${escapeForHtml(FIRM_NAME)}.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -3991,10 +4923,15 @@ function render() {
   });
 
   if (taskSort === 'due') {
+    // Auto date order: pending first, soonest (or most overdue) date first, undated last, completed at the bottom (latest first)
+    const ts = (x) => { const v = x && x.dueDate ? new Date(x.dueDate).getTime() : NaN; return isNaN(v) ? Infinity : v; };
     visible = visible.slice().sort((a, b) => {
-      const da = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
-      const db = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
-      return da - db;
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+      const da = ts(a), db = ts(b);
+      if (da === db) return 0;
+      if (da === Infinity) return 1;
+      if (db === Infinity) return -1;
+      return a.done ? db - da : da - db;
     });
   } else if (taskSort === 'urgent') {
     visible = visible.slice().sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
@@ -4169,8 +5106,8 @@ function render() {
         <button class="filter-btn ${filter === 'done' ? 'active' : ''}" onclick="setFilter('done')">Completed (${completed})</button>
       </div>
       <select class="sort-select" onchange="setTaskSort(this.value)" title="Sort tasks">
-        <option value="default" ${taskSort === 'default' ? 'selected' : ''}>Sort: Default</option>
-        <option value="due" ${taskSort === 'due' ? 'selected' : ''}>Sort: Due Date</option>
+        <option value="due" ${taskSort === 'due' ? 'selected' : ''}>Sort: Date (Auto)</option>
+        <option value="default" ${taskSort === 'default' ? 'selected' : ''}>Sort: Added Order</option>
         <option value="urgent" ${taskSort === 'urgent' ? 'selected' : ''}>Sort: Urgent First</option>
         <option value="amount" ${taskSort === 'amount' ? 'selected' : ''}>Sort: Highest &#8377;</option>
       </select>
