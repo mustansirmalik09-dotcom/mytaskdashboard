@@ -1489,17 +1489,91 @@ function getDueBadge(dueDate, done) {
   return `<span class="pill-tag upcoming">Due ${formatted}</span>`;
 }
 
+// Unified two-way party loan netting:
+// Positive signedNet = Receivable / Loan Given (Asset)
+// Negative signedNet = Payable / Loan Taken (Liability)
+function getBuiltInLoanSignedNet(ledger, key) {
+  if (key === 'juzer') {
+    return Math.round(((Number(ledger.loansGiven?.juzer?.base) || 0) + (Number(ledger.loansGiven?.juzer?.adjustments) || 0)) * 100) / 100;
+  }
+  if (key === 'mhj') {
+    return -Math.round(((Number(ledger.loansTaken?.mhj?.base) || 0) + (Number(ledger.loansTaken?.mhj?.adjustments) || 0)) * 100) / 100;
+  }
+  if (key === 'hatim') {
+    return -Math.round(((Number(ledger.loansTaken?.hatim?.base) || 0) + (Number(ledger.loansTaken?.hatim?.adjustments) || 0)) * 100) / 100;
+  }
+  return 0;
+}
+
+function getCustomLoanSignedNet(cl) {
+  if (!cl) return 0;
+  const raw = (Number(cl.principal) || 0) - (Number(cl.repaid) || 0);
+  const signed = cl.type === 'taken' ? -raw : raw;
+  return Math.round(signed * 100) / 100;
+}
+
+function applyLoanSignedDelta(ledger, id, isBuiltIn, signedDelta) {
+  // signedDelta > 0 => more Receivable / less Payable (you gave money)
+  // signedDelta < 0 => more Payable / less Receivable (you took/received money)
+  if (isBuiltIn) {
+    if (id === 'juzer') {
+      ledger.loansGiven.juzer.adjustments = (Number(ledger.loansGiven.juzer.adjustments) || 0) + signedDelta;
+    } else if (id === 'mhj') {
+      ledger.loansTaken.mhj.adjustments = (Number(ledger.loansTaken.mhj.adjustments) || 0) - signedDelta;
+    } else if (id === 'hatim') {
+      ledger.loansTaken.hatim.adjustments = (Number(ledger.loansTaken.hatim.adjustments) || 0) - signedDelta;
+    }
+  } else {
+    const cl = (ledger.customLoans || []).find(x => String(x.id) === String(id));
+    if (!cl) return;
+    if (cl.type === 'taken') {
+      // signedNet = repaid - principal
+      if (signedDelta > 0) cl.repaid = (Number(cl.repaid) || 0) + signedDelta;
+      else cl.principal = (Number(cl.principal) || 0) + Math.abs(signedDelta);
+    } else {
+      // signedNet = principal - repaid
+      if (signedDelta > 0) cl.principal = (Number(cl.principal) || 0) + signedDelta;
+      else cl.repaid = (Number(cl.repaid) || 0) + Math.abs(signedDelta);
+    }
+  }
+}
+
+function computeAllLoanTotals(ledger) {
+  let totalLoansGiven = 0;
+  let totalLoansTaken = 0;
+  const addNet = (net) => {
+    if (net > 0) totalLoansGiven += net;
+    else if (net < 0) totalLoansTaken += Math.abs(net);
+  };
+  const juzerSigned = getBuiltInLoanSignedNet(ledger, 'juzer');
+  const mhjSigned = getBuiltInLoanSignedNet(ledger, 'mhj');
+  const hatimSigned = getBuiltInLoanSignedNet(ledger, 'hatim');
+  addNet(juzerSigned);
+  addNet(mhjSigned);
+  addNet(hatimSigned);
+  (Array.isArray(ledger.customLoans) ? ledger.customLoans : []).forEach(cl => addNet(getCustomLoanSignedNet(cl)));
+  return {
+    juzerSigned,
+    mhjSigned,
+    hatimSigned,
+    totalLoansGiven: Math.round(totalLoansGiven * 100) / 100,
+    totalLoansTaken: Math.round(totalLoansTaken * 100) / 100
+  };
+}
+
+function formatLoanNetStatus(signedNet) {
+  if (signedNet > 0) return `Receivable ${inr(signedNet)}`;
+  if (signedNet < 0) return `Payable ${inr(Math.abs(signedNet))}`;
+  return 'Settled';
+}
+
 function updateFinNavBadge() {
   const finBadgeEl = document.getElementById('finBadge');
   if (!finBadgeEl) return;
   try {
     const ledger = getFinLedger();
-    const juzerNet = Math.max(0, (Number(ledger.loansGiven?.juzer?.base) || 0) + (Number(ledger.loansGiven?.juzer?.adjustments) || 0));
-    const customLoansArr = Array.isArray(ledger.customLoans) ? ledger.customLoans : [];
-    const customGiven = customLoansArr
-      .filter(c => c && c.type === 'given')
-      .reduce((s, c) => s + Math.max(0, (Number(c.principal) || 0) - (Number(c.repaid) || 0)), 0);
-    finBadgeEl.textContent = inr(juzerNet + customGiven);
+    const totals = computeAllLoanTotals(ledger);
+    finBadgeEl.textContent = inr(totals.totalLoansGiven);
     const qb = document.getElementById('quoteBadge');
     if (qb) {
       const activeQ = (ledger.quotations || []).filter(q => q && (q.status === 'Draft' || q.status === 'Sent' || q.status === 'Accepted')).length;
@@ -2665,7 +2739,7 @@ function getJournalAccountLabel(code) {
     const loanId = code.slice('CUSTOM_LOAN:'.length);
     const ledger = getFinLedger();
     const cl = (ledger.customLoans || []).find(x => String(x.id) === String(loanId));
-    if (cl) return `${cl.name} (${cl.type === 'given' ? 'Loan Given' : 'Loan Taken'})`;
+    if (cl) return `${cl.name} (${formatLoanNetStatus(getCustomLoanSignedNet(cl))})`;
     return 'Custom Loan (Deleted)';
   }
 
@@ -2713,7 +2787,7 @@ function applyJournalEffect(ledger, code, side, amt) {
 function openJournalEntryModal() {
   const ledger = getFinLedger();
   const customLoanOpts = (ledger.customLoans || []).map(cl => {
-    const label = `${cl.name} (${cl.type === 'given' ? 'Loan Given' : 'Loan Taken'})`;
+    const label = `${cl.name} (${formatLoanNetStatus(getCustomLoanSignedNet(cl))})`;
     return `<option value="CUSTOM_LOAN:${escapeForHtml(cl.id)}">${escapeForHtml(label)}</option>`;
   }).join('');
 
@@ -2895,14 +2969,18 @@ function openReconcileLedgerModal() {
 }
 
 function openAddLoanModal() {
+  const ledgerNow = getFinLedger();
+  const existingNames = (ledgerNow.customLoans || []).map(c => c.name).filter(Boolean);
   showModal('+ Add New Loan / Advance', `
-    <label>Type</label>
+    <div class="hint">Tip: If you enter an existing party's exact name, this entry automatically nets into their single party ledger (switching Receivable/Payable as needed).</div>
+    <label>Direction / Type</label>
     <select id="nlType">
-      <option value="given">Loan / Advance Given (Asset / Receivable)</option>
-      <option value="taken">Loan / Advance Taken (Liability / Payable)</option>
+      <option value="given">Loan / Advance Given (Money Paid Out &rarr; Receivable)</option>
+      <option value="taken">Loan / Advance Taken (Money Received In &rarr; Payable)</option>
     </select>
     <label>Party Name</label>
-    <input type="text" id="nlName" placeholder="Person or Party Name">
+    <input type="text" id="nlName" list="nlExistingParties" placeholder="Person or Party Name">
+    <datalist id="nlExistingParties">${existingNames.map(n => `<option value="${escapeForHtml(n)}"></option>`).join('')}</datalist>
     <label>Mobile Number (optional)</label>
     <input type="tel" id="nlPhone" placeholder="e.g. 9876543210">
     <label>Amount (&#8377;)</label>
@@ -2924,10 +3002,36 @@ function openAddLoanModal() {
     if (!name || principal <= 0) return;
 
     const ledger = getFinLedger();
+    const existing = (ledger.customLoans || []).find(c => String(c.name || '').trim().toLowerCase() === name.toLowerCase());
+    const dir = type === 'given' ? 'out' : 'in';
+    const signedDelta = dir === 'out' ? principal : -principal;
+    const cashDelta = dir === 'out' ? -principal : principal;
+
+    if (existing) {
+      if (phone && !existing.phone) existing.phone = phone;
+      if (!Array.isArray(existing.entries)) existing.entries = [];
+      existing.entries.push({
+        id: 'le_' + Date.now(),
+        date: new Date().toISOString().slice(0, 10),
+        desc: note || (dir === 'out' ? 'Loan / Advance Given' : 'Loan / Advance Taken'),
+        amount: principal,
+        mode,
+        dir
+      });
+      applyLoanSignedDelta(ledger, existing.id, false, signedDelta);
+      if (mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) + cashDelta;
+      else ledger.bankSlice = (Number(ledger.bankSlice) || 0) + cashDelta;
+      saveFinLedger(ledger);
+      render();
+      renderFinancialsPage();
+      const newNet = getCustomLoanSignedNet(existing);
+      showToast(`Netted into ${existing.name} (${formatLoanNetStatus(newNet)}) ` + CHK, 'success');
+      return;
+    }
+
     ledger.customLoans.push({ id: 'cl_' + Date.now(), type, name, phone, principal, repaid: 0, mode, note, entries: [] });
-    const delta = type === 'given' ? -principal : principal;
-    if (mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) + delta;
-    else ledger.bankSlice = (Number(ledger.bankSlice) || 0) + delta;
+    if (mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) + cashDelta;
+    else ledger.bankSlice = (Number(ledger.bankSlice) || 0) + cashDelta;
     saveFinLedger(ledger);
     render();
     renderFinancialsPage();
@@ -2940,9 +3044,9 @@ function deleteCustomLoan(id) {
   const idx = ledger.customLoans.findIndex(x => String(x.id) === String(id));
   if (idx === -1) return;
   const cl = ledger.customLoans[idx];
-  showModal('Delete Loan: ' + cl.name + '?', `<div class="hint">Reverses net remaining balance from ${escapeForHtml(cl.mode || 'Bank')}.</div>`, () => {
-    const rem = Math.max(0, (Number(cl.principal) || 0) - (Number(cl.repaid) || 0));
-    const delta = cl.type === 'given' ? rem : -rem;
+  const signedNet = getCustomLoanSignedNet(cl);
+  showModal('Delete Loan: ' + cl.name + '?', `<div class="hint">Current net balance: <strong>${formatLoanNetStatus(signedNet)}</strong>. Reverses this net balance from ${escapeForHtml(cl.mode || 'Bank')}.</div>`, () => {
+    const delta = signedNet;
     if (cl.mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) + delta;
     else ledger.bankSlice = (Number(ledger.bankSlice) || 0) + delta;
     ledger.customLoans.splice(idx, 1);
@@ -2954,82 +3058,125 @@ function deleteCustomLoan(id) {
   }, 'Delete', 'Cancel');
 }
 
+function updateLoanEntryPreview(currentSigned) {
+  const box = document.getElementById('leNetPreview');
+  if (!box) return;
+  const dir = document.getElementById('leDir')?.value || 'out';
+  const amt = parseFloat(document.getElementById('leAmount')?.value) || 0;
+  const after = Math.round((currentSigned + (dir === 'out' ? amt : -amt)) * 100) / 100;
+  const color = after > 0 ? '#BE185D' : (after < 0 ? 'var(--amber)' : 'var(--green)');
+  box.innerHTML = `Current: <strong>${formatLoanNetStatus(currentSigned)}</strong> &rarr; After Entry: <strong style="color:${color};">${formatLoanNetStatus(after)}</strong>`;
+}
+
 function recordLoanRepayment(id, isBuiltIn) {
   const ledger = getFinLedger();
-  let title = '', currentBalance = 0, isGiven = true;
+  let title = '', currentSigned = 0;
   if (isBuiltIn) {
-    if (id === 'juzer') {
-      title = ledger.loansGiven.juzer.name;
-      currentBalance = Math.max(0, (Number(ledger.loansGiven.juzer.base) || 0) + (Number(ledger.loansGiven.juzer.adjustments) || 0));
-      isGiven = true;
-    } else if (id === 'mhj') {
-      title = ledger.loansTaken.mhj.name;
-      currentBalance = Math.max(0, (Number(ledger.loansTaken.mhj.base) || 0) + (Number(ledger.loansTaken.mhj.adjustments) || 0));
-      isGiven = false;
-    } else if (id === 'hatim') {
-      title = ledger.loansTaken.hatim.name;
-      currentBalance = Math.max(0, (Number(ledger.loansTaken.hatim.base) || 0) + (Number(ledger.loansTaken.hatim.adjustments) || 0));
-      isGiven = false;
-    }
+    if (id === 'juzer') title = ledger.loansGiven.juzer.name;
+    else if (id === 'mhj') title = ledger.loansTaken.mhj.name;
+    else if (id === 'hatim') title = ledger.loansTaken.hatim.name;
+    currentSigned = getBuiltInLoanSignedNet(ledger, id);
   } else {
     const cl = ledger.customLoans.find(x => String(x.id) === String(id));
     if (!cl) return;
     title = cl.name;
-    currentBalance = Math.max(0, (Number(cl.principal) || 0) - (Number(cl.repaid) || 0));
-    isGiven = cl.type === 'given';
+    currentSigned = getCustomLoanSignedNet(cl);
   }
-  showModal('Record Repayment \u2014 ' + title, `
-    <div class="hint">Pending Balance: <strong>${inr(currentBalance)}</strong></div>
-    <label>Repayment Amount (&#8377;)</label>
-    <input type="number" id="repayAmt" placeholder="&#8377; Amount">
+  const defaultDir = currentSigned >= 0 ? 'in' : 'out';
+  const defaultAmt = Math.abs(currentSigned);
+
+  showModal('Record Repayment / Settlement \u2014 ' + title, `
+    <div id="leNetPreview" class="hint" style="background:var(--sheet-alt); padding:8px 10px; border-radius:9px; border:1px solid var(--rule);">
+      Current: <strong>${formatLoanNetStatus(currentSigned)}</strong>
+    </div>
+    <label>Transaction Direction</label>
+    <select id="leDir" onchange="updateLoanEntryPreview(${currentSigned})">
+      <option value="in" ${defaultDir === 'in' ? 'selected' : ''}>Received from Party (Repayment In / Loan Taken)</option>
+      <option value="out" ${defaultDir === 'out' ? 'selected' : ''}>Paid to Party (Repayment Out / Loan Given)</option>
+    </select>
+    <label>Amount (&#8377;)</label>
+    <input type="number" id="leAmount" value="${defaultAmt > 0 ? defaultAmt : ''}" placeholder="&#8377; Amount" oninput="updateLoanEntryPreview(${currentSigned})">
     <label>Account / Mode</label>
     <select id="repayMode">
       <option value="slice SFB">slice Small Finance Bank</option>
       <option value="Cash">Cash in Hand</option>
     </select>
+    <label>Note (optional)</label>
+    <input type="text" id="repayNote" placeholder="e.g. Repayment / Settlement">
   `, () => {
-    const amt = parseFloat(document.getElementById('repayAmt').value) || 0;
+    const amt = parseFloat(document.getElementById('leAmount').value) || 0;
+    const dir = document.getElementById('leDir').value || defaultDir;
     const mode = document.getElementById('repayMode').value;
+    const note = (document.getElementById('repayNote').value || '').trim() || (dir === 'in' ? 'Received / Repayment' : 'Paid / Repayment');
     if (amt <= 0) return;
+
     const freshLedger = getFinLedger();
+    const signedDelta = dir === 'out' ? amt : -amt;
+    const cashDelta = dir === 'out' ? -amt : amt;
+    applyLoanSignedDelta(freshLedger, id, isBuiltIn, signedDelta);
+
+    let target = null;
     if (isBuiltIn) {
-      if (id === 'juzer') freshLedger.loansGiven.juzer.adjustments = (Number(freshLedger.loansGiven.juzer.adjustments) || 0) - amt;
-      else if (id === 'mhj') freshLedger.loansTaken.mhj.adjustments = (Number(freshLedger.loansTaken.mhj.adjustments) || 0) - amt;
-      else if (id === 'hatim') freshLedger.loansTaken.hatim.adjustments = (Number(freshLedger.loansTaken.hatim.adjustments) || 0) - amt;
+      if (id === 'juzer') target = freshLedger.loansGiven.juzer;
+      else if (id === 'mhj') target = freshLedger.loansTaken.mhj;
+      else if (id === 'hatim') target = freshLedger.loansTaken.hatim;
     } else {
-      const cl = freshLedger.customLoans.find(x => String(x.id) === String(id));
-      if (cl) cl.repaid = (Number(cl.repaid) || 0) + amt;
+      target = freshLedger.customLoans.find(x => String(x.id) === String(id));
     }
-    const cashDelta = isGiven ? amt : -amt;
+    if (target) {
+      if (!Array.isArray(target.entries)) target.entries = [];
+      target.entries.push({
+        id: 'le_' + Date.now(),
+        date: new Date().toISOString().slice(0, 10),
+        desc: note,
+        amount: amt,
+        mode,
+        dir
+      });
+    }
+
     if (mode === 'Cash') freshLedger.cashInHand = (Number(freshLedger.cashInHand) || 0) + cashDelta;
     else freshLedger.bankSlice = (Number(freshLedger.bankSlice) || 0) + cashDelta;
     saveFinLedger(freshLedger);
     render();
     renderFinancialsPage();
-    showToast('Repayment recorded ' + CHK, 'success');
-  }, 'Save Repayment', 'Cancel');
+    const afterNet = isBuiltIn ? getBuiltInLoanSignedNet(freshLedger, id) : getCustomLoanSignedNet(target);
+    showToast(`Saved (${formatLoanNetStatus(afterNet)}) ` + CHK, 'success');
+  }, 'Save Entry', 'Cancel');
+  updateLoanEntryPreview(currentSigned);
 }
 
 function openAddLoanEntryModal(id, isBuiltIn) {
   const ledger = getFinLedger();
-  let title = '', isGiven = true;
+  let title = '', currentSigned = 0;
   if (isBuiltIn) {
-    if (id === 'juzer') { title = ledger.loansGiven.juzer.name; isGiven = true; }
-    else if (id === 'mhj') { title = ledger.loansTaken.mhj.name; isGiven = false; }
-    else if (id === 'hatim') { title = ledger.loansTaken.hatim.name; isGiven = false; }
+    if (id === 'juzer') title = ledger.loansGiven.juzer.name;
+    else if (id === 'mhj') title = ledger.loansTaken.mhj.name;
+    else if (id === 'hatim') title = ledger.loansTaken.hatim.name;
+    currentSigned = getBuiltInLoanSignedNet(ledger, id);
   } else {
     const cl = ledger.customLoans.find(x => String(x.id) === String(id));
     if (!cl) return;
     title = cl.name;
-    isGiven = cl.type === 'given';
+    currentSigned = getCustomLoanSignedNet(cl);
   }
-  showModal((isGiven ? '+ Add Disbursement \u2014 ' : '+ Add Borrowing \u2014 ') + title, `
+  const defaultDir = currentSigned >= 0 ? 'out' : 'in';
+
+  showModal('+ Add Loan / Advance Entry \u2014 ' + title, `
+    <div id="leNetPreview" class="hint" style="background:var(--sheet-alt); padding:8px 10px; border-radius:9px; border:1px solid var(--rule);">
+      Current: <strong>${formatLoanNetStatus(currentSigned)}</strong>
+    </div>
+    <label>Transaction Direction</label>
+    <select id="leDir" onchange="updateLoanEntryPreview(${currentSigned})">
+      <option value="out" ${defaultDir === 'out' ? 'selected' : ''}>Gave / Paid to Party (+Receivable / -Payable)</option>
+      <option value="in" ${defaultDir === 'in' ? 'selected' : ''}>Took / Received from Party (+Payable / -Receivable)</option>
+    </select>
     <label>Date</label>
     <input type="date" id="leDate" value="${new Date().toISOString().slice(0, 10)}">
     <label>Particulars / Description</label>
-    <input type="text" id="leDesc" placeholder="e.g. Additional cash advance / Medical">
+    <input type="text" id="leDesc" placeholder="e.g. Loan taken / Cash advance / Medical">
     <label>Amount (&#8377;)</label>
-    <input type="number" id="leAmount" placeholder="&#8377; Amount">
+    <input type="number" id="leAmount" placeholder="&#8377; Amount" oninput="updateLoanEntryPreview(${currentSigned})">
     <label>Account / Mode</label>
     <select id="leMode">
       <option value="slice SFB">slice Small Finance Bank</option>
@@ -3037,33 +3184,33 @@ function openAddLoanEntryModal(id, isBuiltIn) {
       <option value="Direct Adjustment">Direct Adjustment (No Cash/Bank Impact)</option>
     </select>
   `, () => {
+    const dir = document.getElementById('leDir').value || defaultDir;
     const date = (document.getElementById('leDate').value || '').trim() || new Date().toISOString().slice(0, 10);
-    const desc = (document.getElementById('leDesc').value || '').trim() || (isGiven ? 'Additional Disbursement' : 'Additional Borrowing');
+    const desc = (document.getElementById('leDesc').value || '').trim() || (dir === 'out' ? 'Loan / Advance Given' : 'Loan / Advance Taken');
     const amount = parseFloat(document.getElementById('leAmount').value);
     const mode = document.getElementById('leMode').value;
     if (isNaN(amount) || amount <= 0) return;
 
     const freshLedger = getFinLedger();
-    const entry = { id: 'le_' + Date.now(), date, desc, amount, mode };
+    const signedDelta = dir === 'out' ? amount : -amount;
+    const cashDelta = dir === 'out' ? -amount : amount;
+    const entry = { id: 'le_' + Date.now(), date, desc, amount, mode, dir };
+
+    applyLoanSignedDelta(freshLedger, id, isBuiltIn, signedDelta);
+    let target = null;
     if (isBuiltIn) {
-      let target = null;
       if (id === 'juzer') target = freshLedger.loansGiven.juzer;
       else if (id === 'mhj') target = freshLedger.loansTaken.mhj;
       else if (id === 'hatim') target = freshLedger.loansTaken.hatim;
-      if (!target) return;
-      target.adjustments = (Number(target.adjustments) || 0) + amount;
+    } else {
+      target = freshLedger.customLoans.find(x => String(x.id) === String(id));
+    }
+    if (target) {
       if (!Array.isArray(target.entries)) target.entries = [];
       target.entries.push(entry);
-    } else {
-      const cl = freshLedger.customLoans.find(x => String(x.id) === String(id));
-      if (!cl) return;
-      cl.principal = (Number(cl.principal) || 0) + amount;
-      if (!Array.isArray(cl.entries)) cl.entries = [];
-      cl.entries.push(entry);
     }
 
     if (mode !== 'Direct Adjustment') {
-      const cashDelta = isGiven ? -amount : amount;
       if (mode === 'Cash') freshLedger.cashInHand = (Number(freshLedger.cashInHand) || 0) + cashDelta;
       else freshLedger.bankSlice = (Number(freshLedger.bankSlice) || 0) + cashDelta;
     }
@@ -3071,20 +3218,22 @@ function openAddLoanEntryModal(id, isBuiltIn) {
     saveFinLedger(freshLedger);
     render();
     renderFinancialsPage();
-    showToast('Sub-entry saved ' + CHK, 'success');
+    const afterNet = isBuiltIn ? getBuiltInLoanSignedNet(freshLedger, id) : getCustomLoanSignedNet(target);
+    showToast(`Entry saved (${formatLoanNetStatus(afterNet)}) ` + CHK, 'success');
   }, 'Save Entry', 'Cancel');
+  updateLoanEntryPreview(currentSigned);
 }
 
 function deleteLoanSubEntry(parentId, entryId, isBuiltIn) {
   const ledger = getFinLedger();
-  let targetObj = null, isGiven = true;
+  let targetObj = null, defaultDir = 'out';
   if (isBuiltIn) {
-    if (parentId === 'juzer') { targetObj = ledger.loansGiven.juzer; isGiven = true; }
-    else if (parentId === 'mhj') { targetObj = ledger.loansTaken.mhj; isGiven = false; }
-    else if (parentId === 'hatim') { targetObj = ledger.loansTaken.hatim; isGiven = false; }
+    if (parentId === 'juzer') { targetObj = ledger.loansGiven.juzer; defaultDir = 'out'; }
+    else if (parentId === 'mhj') { targetObj = ledger.loansTaken.mhj; defaultDir = 'in'; }
+    else if (parentId === 'hatim') { targetObj = ledger.loansTaken.hatim; defaultDir = 'in'; }
   } else {
     targetObj = ledger.customLoans.find(x => String(x.id) === String(parentId));
-    if (targetObj) isGiven = targetObj.type === 'given';
+    if (targetObj) defaultDir = targetObj.type === 'taken' ? 'in' : 'out';
   }
   if (!targetObj || !Array.isArray(targetObj.entries)) return;
   const idx = targetObj.entries.findIndex(x => String(x.id) === String(entryId));
@@ -3104,12 +3253,15 @@ function deleteLoanSubEntry(parentId, entryId, isBuiltIn) {
     const fIdx = freshTarget.entries.findIndex(x => String(x.id) === String(entryId));
     if (fIdx === -1) return;
     const fEn = freshTarget.entries[fIdx];
+    const amt = Number(fEn.amount) || 0;
+    const dir = fEn.dir || defaultDir;
 
-    if (isBuiltIn) freshTarget.adjustments = (Number(freshTarget.adjustments) || 0) - (Number(fEn.amount) || 0);
-    else freshTarget.principal = Math.max(0, (Number(freshTarget.principal) || 0) - (Number(fEn.amount) || 0));
+    // Reverse the original effect
+    const reverseSignedDelta = dir === 'out' ? -amt : amt;
+    applyLoanSignedDelta(freshLedger, parentId, isBuiltIn, reverseSignedDelta);
 
     if (fEn.mode !== 'Direct Adjustment') {
-      const cashRev = isGiven ? (Number(fEn.amount) || 0) : -(Number(fEn.amount) || 0);
+      const cashRev = dir === 'out' ? amt : -amt;
       if (fEn.mode === 'Cash') freshLedger.cashInHand = (Number(freshLedger.cashInHand) || 0) + cashRev;
       else freshLedger.bankSlice = (Number(freshLedger.bankSlice) || 0) + cashRev;
     }
@@ -4680,16 +4832,13 @@ function renderFinancialsPage() {
     const bankSlice = Number(ledger.bankSlice) || 0;
     const totalLiquidCashBank = cashInHand + bankSlice;
 
-    const juzerNet = Math.max(0, (Number(ledger.loansGiven?.juzer?.base) || 0) + (Number(ledger.loansGiven?.juzer?.adjustments) || 0));
-    const mhjNet = Math.max(0, (Number(ledger.loansTaken?.mhj?.base) || 0) + (Number(ledger.loansTaken?.mhj?.adjustments) || 0));
-    const hatimNet = Math.max(0, (Number(ledger.loansTaken?.hatim?.base) || 0) + (Number(ledger.loansTaken?.hatim?.adjustments) || 0));
-
     const customLoansArr = Array.isArray(ledger.customLoans) ? ledger.customLoans : [];
-    const customGiven = customLoansArr.filter(c => c.type === 'given').reduce((s, c) => s + Math.max(0, (Number(c.principal) || 0) - (Number(c.repaid) || 0)), 0);
-    const customTaken = customLoansArr.filter(c => c.type === 'taken').reduce((s, c) => s + Math.max(0, (Number(c.principal) || 0) - (Number(c.repaid) || 0)), 0);
-
-    const totalLoansGiven = juzerNet + customGiven;
-    const totalLoansTaken = mhjNet + hatimNet + customTaken;
+    const loanTotals = computeAllLoanTotals(ledger);
+    const juzerSigned = loanTotals.juzerSigned;
+    const mhjSigned = loanTotals.mhjSigned;
+    const hatimSigned = loanTotals.hatimSigned;
+    const totalLoansGiven = loanTotals.totalLoansGiven;
+    const totalLoansTaken = loanTotals.totalLoansTaken;
 
     const finBadgeEl = document.getElementById('finBadge');
     if (finBadgeEl) finBadgeEl.textContent = inr(totalLoansGiven);
@@ -4894,23 +5043,59 @@ function renderFinancialsPage() {
       `;
     }
 
-    // 3. Loans & Advances Manager
+    // 3. Loans & Advances Manager (Two-Way Auto-Netting Party Ledgers)
     if (!isFamilyPublicView && (finViewMode === 'all' || finViewMode === 'loans')) {
       const openLoans = isSecOpen('loans');
-      const renderSubEntries = (parentId, entries, isBuiltIn) => {
+      const renderSubEntries = (parentId, entries, isBuiltIn, fallbackDir) => {
         if (!Array.isArray(entries) || entries.length === 0) return '';
         return `
           <div style="margin-top:8px; padding-top:6px; border-top:1px dashed var(--rule); font-size:11.5px;">
             <div style="font-weight:700; color:var(--muted); margin-bottom:4px;">Itemized Sub-Entries (${entries.length}):</div>
-            ${entries.map(en => `
+            ${entries.map(en => {
+              const d = en.dir || fallbackDir || 'out';
+              const tagBg = d === 'out' ? 'var(--pink-soft)' : 'var(--amber-soft)';
+              const tagCol = d === 'out' ? '#BE185D' : '#B45309';
+              const tagTxt = d === 'out' ? 'Gave' : 'Took/Recd';
+              return `
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:3px 0; border-bottom:1px solid var(--rule-soft);">
-                <span><strong>${escapeForHtml(en.date)}</strong> &bull; ${escapeForHtml(en.desc)} <span style="color:var(--muted);">(${escapeForHtml(en.mode)})</span></span>
+                <span>
+                  <span style="display:inline-block; font-size:9.5px; font-weight:700; padding:1px 5px; border-radius:4px; background:${tagBg}; color:${tagCol}; margin-right:4px;">${tagTxt}</span>
+                  <strong>${escapeForHtml(en.date)}</strong> &bull; ${escapeForHtml(en.desc)} <span style="color:var(--muted);">(${escapeForHtml(en.mode)})</span>
+                </span>
                 <span style="display:inline-flex; align-items:center; gap:6px;">
                   <strong class="stmt-mono">${inr(en.amount)}</strong>
                   <button type="button" class="act del" onclick="deleteLoanSubEntry('${escapeJsStr(parentId)}','${escapeJsStr(en.id)}',${isBuiltIn})">${ICON.x}</button>
                 </span>
               </div>
-            `).join('')}
+            `;
+            }).join('')}
+          </div>
+        `;
+      };
+
+      const renderPartyLoanCard = ({ id, isBuiltIn, name, phone, note, signedNet, entries, fallbackDir }) => {
+        const idJs = escapeJsStr(id);
+        const absVal = Math.abs(signedNet);
+        const pillCls = signedNet > 0 ? 'asset' : (signedNet < 0 ? 'liab' : 'settled');
+        const pillTxt = signedNet > 0 ? 'Receivable (Asset)' : (signedNet < 0 ? 'Payable (Liability)' : 'Settled');
+        const valCol = signedNet > 0 ? '#BE185D' : (signedNet < 0 ? 'var(--amber)' : 'var(--green)');
+        return `
+          <div class="loan-card">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <strong>${escapeForHtml(name)}</strong>
+                <span class="loan-pill ${pillCls}">${pillTxt}</span>
+              </div>
+              <div style="font-size:11px; color:var(--muted); margin:3px 0;">${escapeForHtml(note || '')}</div>
+              <div style="font-size:20px; font-weight:800; color:${valCol}; margin:4px 0;">${inr(absVal)}</div>
+              ${renderSubEntries(id, entries, isBuiltIn, fallbackDir)}
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; align-items:center;">
+              <button type="button" class="btn btn-quiet" style="height:28px; font-size:11px; padding:0 9px;" onclick="openAddLoanEntryModal('${idJs}', ${isBuiltIn})">+ Give / Take</button>
+              <button type="button" class="btn btn-primary" style="height:28px; font-size:11px; padding:0 9px;" onclick="recordLoanRepayment('${idJs}', ${isBuiltIn})">+ Repay</button>
+              ${signedNet > 0 ? `<button type="button" class="btn btn-wa" style="height:28px; font-size:11px; padding:0 9px;" onclick="sendCustomLoanReminder('${escapeJsStr(name)}','${escapeJsStr(phone || '')}',${absVal})">Remind</button>` : ''}
+              ${!isBuiltIn ? `<button type="button" class="act del" style="margin-left:auto;" onclick="deleteCustomLoan('${idJs}')">${ICON.x}</button>` : ''}
+            </div>
           </div>
         `;
       };
@@ -4920,85 +5105,25 @@ function renderFinancialsPage() {
           <div class="statement-header" style="background:linear-gradient(120deg, #D97706 0%, #F59E0B 100%); cursor:pointer;" onclick="toggleFinSection('loans')">
             <h3><span>${openLoans ? '&#9662;' : '&#9656;'}</span> ${ICON.users} Loans &amp; Advances Manager</h3>
             <div style="display:flex; align-items:center; gap:8px;" onclick="event.stopPropagation()">
-              <span style="font-size:11px; font-weight:700;">Given: ${inr(totalLoansGiven)} &bull; Taken: ${inr(totalLoansTaken)}</span>
+              <span style="font-size:11px; font-weight:700;">Receivable: ${inr(totalLoansGiven)} &bull; Payable: ${inr(totalLoansTaken)}</span>
               <button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 9px;" onclick="openAddLoanModal()">+ New Loan</button>
             </div>
           </div>
           ${openLoans ? `<div class="statement-body">
             <div class="loan-grid">
-              <div class="loan-card">
-                <div>
-                  <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <strong>${escapeForHtml(ledger.loansGiven.juzer.name)}</strong>
-                    <span class="loan-pill ${juzerNet > 0 ? 'asset' : 'settled'}">${juzerNet > 0 ? 'Given (Asset)' : 'Settled'}</span>
-                  </div>
-                  <div style="font-size:11px; color:var(--muted); margin:3px 0;">${escapeForHtml(ledger.loansGiven.juzer.note)}</div>
-                  <div style="font-size:20px; font-weight:800; color:#BE185D; margin:4px 0;">${inr(juzerNet)}</div>
-                  ${renderSubEntries('juzer', ledger.loansGiven.juzer.entries, true)}
-                </div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                  <button type="button" class="btn btn-quiet" style="height:28px; font-size:11px; padding:0 9px;" onclick="openAddLoanEntryModal('juzer', true)">+ Add Entry</button>
-                  <button type="button" class="btn btn-primary" style="height:28px; font-size:11px; padding:0 9px;" onclick="recordLoanRepayment('juzer', true)">+ Repay</button>
-                  ${juzerNet > 0 ? `<button type="button" class="btn btn-wa" style="height:28px; font-size:11px; padding:0 9px;" onclick="sendCustomLoanReminder('${escapeJsStr(ledger.loansGiven.juzer.name)}','${escapeJsStr(ledger.loansGiven.juzer.phone)}',${juzerNet})">Remind</button>` : ''}
-                </div>
-              </div>
-
-              <div class="loan-card">
-                <div>
-                  <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <strong>${escapeForHtml(ledger.loansTaken.mhj.name)}</strong>
-                    <span class="loan-pill ${mhjNet > 0 ? 'liab' : 'settled'}">${mhjNet > 0 ? 'Taken (Liability)' : 'Settled'}</span>
-                  </div>
-                  <div style="font-size:11px; color:var(--muted); margin:3px 0;">${escapeForHtml(ledger.loansTaken.mhj.note)}</div>
-                  <div style="font-size:20px; font-weight:800; color:var(--amber); margin:4px 0;">${inr(mhjNet)}</div>
-                  ${renderSubEntries('mhj', ledger.loansTaken.mhj.entries, true)}
-                </div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                  <button type="button" class="btn btn-quiet" style="height:28px; font-size:11px; padding:0 9px;" onclick="openAddLoanEntryModal('mhj', true)">+ Add Entry</button>
-                  <button type="button" class="btn btn-primary" style="height:28px; font-size:11px; padding:0 9px;" onclick="recordLoanRepayment('mhj', true)">+ Repay</button>
-                </div>
-              </div>
-
-              <div class="loan-card">
-                <div>
-                  <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <strong>${escapeForHtml(ledger.loansTaken.hatim.name)}</strong>
-                    <span class="loan-pill ${hatimNet > 0 ? 'liab' : 'settled'}">${hatimNet > 0 ? 'Taken (Liability)' : 'Settled'}</span>
-                  </div>
-                  <div style="font-size:11px; color:var(--muted); margin:3px 0;">${escapeForHtml(ledger.loansTaken.hatim.note)}</div>
-                  <div style="font-size:20px; font-weight:800; color:var(--amber); margin:4px 0;">${inr(hatimNet)}</div>
-                  ${renderSubEntries('hatim', ledger.loansTaken.hatim.entries, true)}
-                </div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                  <button type="button" class="btn btn-quiet" style="height:28px; font-size:11px; padding:0 9px;" onclick="openAddLoanEntryModal('hatim', true)">+ Add Entry</button>
-                  <button type="button" class="btn btn-primary" style="height:28px; font-size:11px; padding:0 9px;" onclick="recordLoanRepayment('hatim', true)">+ Repay</button>
-                </div>
-              </div>
-
-              ${customLoansArr.map(cl => {
-                const rem = Math.max(0, (Number(cl.principal) || 0) - (Number(cl.repaid) || 0));
-                const isG = cl.type === 'given';
-                const idJs = escapeJsStr(cl.id);
-                return `
-                  <div class="loan-card">
-                    <div>
-                      <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <strong>${escapeForHtml(cl.name)}</strong>
-                        <span class="loan-pill ${rem > 0 ? (isG ? 'asset' : 'liab') : 'settled'}">${rem > 0 ? (isG ? 'Given (Asset)' : 'Taken (Liability)') : 'Settled'}</span>
-                      </div>
-                      <div style="font-size:11px; color:var(--muted); margin:3px 0;">${escapeForHtml(cl.note || cl.mode)}</div>
-                      <div style="font-size:20px; font-weight:800; color:${isG ? '#BE185D' : 'var(--amber)'}; margin:4px 0;">${inr(rem)}</div>
-                      ${renderSubEntries(cl.id, cl.entries, false)}
-                    </div>
-                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; align-items:center;">
-                      <button type="button" class="btn btn-quiet" style="height:28px; font-size:11px; padding:0 9px;" onclick="openAddLoanEntryModal('${idJs}', false)">+ Add Entry</button>
-                      <button type="button" class="btn btn-primary" style="height:28px; font-size:11px; padding:0 9px;" onclick="recordLoanRepayment('${idJs}', false)">+ Repay</button>
-                      ${isG && rem > 0 ? `<button type="button" class="btn btn-wa" style="height:28px; font-size:11px; padding:0 9px;" onclick="sendCustomLoanReminder('${escapeJsStr(cl.name)}','${escapeJsStr(cl.phone || '')}',${rem})">Remind</button>` : ''}
-                      <button type="button" class="act del" style="margin-left:auto;" onclick="deleteCustomLoan('${idJs}')">${ICON.x}</button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
+              ${renderPartyLoanCard({ id: 'juzer', isBuiltIn: true, name: ledger.loansGiven.juzer.name, phone: ledger.loansGiven.juzer.phone, note: ledger.loansGiven.juzer.note, signedNet: juzerSigned, entries: ledger.loansGiven.juzer.entries, fallbackDir: 'out' })}
+              ${renderPartyLoanCard({ id: 'mhj', isBuiltIn: true, name: ledger.loansTaken.mhj.name, phone: ledger.loansTaken.mhj.phone, note: ledger.loansTaken.mhj.note, signedNet: mhjSigned, entries: ledger.loansTaken.mhj.entries, fallbackDir: 'in' })}
+              ${renderPartyLoanCard({ id: 'hatim', isBuiltIn: true, name: ledger.loansTaken.hatim.name, phone: ledger.loansTaken.hatim.phone, note: ledger.loansTaken.hatim.note, signedNet: hatimSigned, entries: ledger.loansTaken.hatim.entries, fallbackDir: 'in' })}
+              ${customLoansArr.map(cl => renderPartyLoanCard({
+                id: cl.id,
+                isBuiltIn: false,
+                name: cl.name,
+                phone: cl.phone || '',
+                note: cl.note || cl.mode,
+                signedNet: getCustomLoanSignedNet(cl),
+                entries: cl.entries,
+                fallbackDir: cl.type === 'taken' ? 'in' : 'out'
+              })).join('')}
             </div>
           </div>` : ''}
         </div>
