@@ -1286,7 +1286,7 @@ const UI_KEY = 'dash-ui-v1';
 const INVOICE_PAGE_BASE = 'https://mustansirrmalikworkdashboard.netlify.app/invoice.html?inv=';
 const RS = '\u20B9';
 const CHK = '\u2713';
-const FIRM_NAME = 'Royal Consultancy';
+const FIRM_NAME = 'Mustannsirr Mallik';
 const CONSULTANT_NAME = 'Mustannsirr Mallik';
 const FIRM_TAGLINE = 'Tax & Accounts Consultant \u2022 Indore';
 let quoteFilter = 'all';
@@ -2389,7 +2389,7 @@ async function sendWhatsAppReminder(taskId, balance) {
   const clientName = t.linked || t.name;
   const fallbackAutofillUrl = 'https://razorpay.me/@mustansirmalik/' + cleanAmt;
 
-  const buildMsg = (payUrl) => `${EMO.receipt} *Fee Reminder \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nA gentle reminder that your fee for *"${clientName}"* is pending.\n\n${EMO.money} *Amount Due:* ${RS}${cleanAmt}\n\n${EMO.point} *Pay securely here (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
+  const buildMsg = (payUrl) => `${EMO.receipt} *Fee Reminder \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nA gentle reminder that your fee for *"${clientName}"* is pending.\n\n${EMO.money} *Amount Due:* ${RS}${cleanAmt}\n\n${EMO.point} *Pay securely here (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal('WhatsApp Payment Reminder \u2014 ' + clientName, `
     <label>Client WhatsApp Number (optional &mdash; leave blank to pick in WhatsApp)</label>
@@ -2501,8 +2501,7 @@ function buildReceiptHtml(t) {
   return `
     <div class="doc-head">
       <div>
-        <div class="firm">${escapeForHtml(FIRM_NAME)}</div>
-        <div class="consultant">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="firm">${escapeForHtml(CONSULTANT_NAME)}</div>
         <div class="sub">${escapeForHtml(FIRM_TAGLINE)}</div>
       </div>
       <div class="meta">
@@ -2539,8 +2538,7 @@ function buildReceiptHtml(t) {
     <div class="sig-row">
       <div class="sub">This is a computer-generated payment receipt.</div>
       <div class="sig-box">
-        <div class="sig-firm">For ${escapeForHtml(FIRM_NAME)}</div>
-        <div class="sig-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sig-name" style="margin-top:18px;">${escapeForHtml(CONSULTANT_NAME)}</div>
         <div class="sig-role">Authorized Signatory</div>
       </div>
     </div>
@@ -2559,10 +2557,10 @@ function offerReceipt(taskId) {
   const bal = Math.max(0, (t.payable || 0) - (t.received || 0) - (t.discount || 0));
   const invNo = String(t.invoice || '').split('|')[0].trim();
   const idJs = escapeJsStr(taskId);
-  const msg = `${EMO.receipt} *Payment Receipt \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nWe have received *${RS}${moneyText(t.received)}* for *"${t.linked || t.name}"*.\n${EMO.money} *Balance Due:* ${RS}${moneyText(bal)}${invNo ? '\n' + EMO.doc + ' *Invoice:* ' + INVOICE_PAGE_BASE + encodeURIComponent(invNo) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
+  const msg = `${EMO.receipt} *Payment Receipt \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nWe have received *${RS}${moneyText(t.received)}* for *"${t.linked || t.name}"*.\n${EMO.money} *Balance Due:* ${RS}${moneyText(bal)}${invNo ? '\n' + EMO.doc + ' *Invoice:* ' + INVOICE_PAGE_BASE + encodeURIComponent(invNo) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
   showModal('Payment Receipt \u2014 ' + FIRM_NAME, `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-      <span style="font-size:12px; font-weight:700; color:var(--accent);">${escapeForHtml(FIRM_NAME)} &bull; ${escapeForHtml(CONSULTANT_NAME)}</span>
+      <span style="font-size:12px; font-weight:700; color:var(--accent);">${escapeForHtml(CONSULTANT_NAME)} &bull; Tax &amp; Accounts</span>
       <button type="button" class="btn btn-quiet" style="height:28px; font-size:11.5px; padding:0 10px;" onclick="printReceipt('${idJs}')">${ICON.print} Print / Save PDF</button>
     </div>
     <div class="receipt-preview">${escapeForHtml(msg)}</div>
@@ -2585,8 +2583,7 @@ function buildInvoiceHtml(t) {
   return `
     <div class="doc-head">
       <div>
-        <div class="firm">${escapeForHtml(FIRM_NAME)}</div>
-        <div class="consultant">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="firm">${escapeForHtml(CONSULTANT_NAME)}</div>
         <div class="sub">${escapeForHtml(FIRM_TAGLINE)}</div>
       </div>
       <div class="meta">
@@ -2630,8 +2627,7 @@ function buildInvoiceHtml(t) {
     <div class="sig-row">
       <div class="sub">Thank you for choosing ${escapeForHtml(FIRM_NAME)}.</div>
       <div class="sig-box">
-        <div class="sig-firm">For ${escapeForHtml(FIRM_NAME)}</div>
-        <div class="sig-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sig-name" style="margin-top:18px;">${escapeForHtml(CONSULTANT_NAME)}</div>
         <div class="sig-role">Authorized Signatory</div>
       </div>
     </div>
@@ -2651,14 +2647,13 @@ function openInvoicePreviewModal(taskId, hostedUrl) {
   const invNo = String(t.invoice || '').split('|')[0].trim();
   const idJs = escapeJsStr(taskId);
   const webLink = hostedUrl || (INVOICE_PAGE_BASE + encodeURIComponent(invNo));
-  const waMsg = `${EMO.doc} *Invoice ${invNo} \u2014 ${FIRM_NAME}*\n\nDear *${t.linked || t.name}*,\n\nPlease find your invoice details for *"${t.name}"*:\n\n\u2022 *Total Billed:* ${inr(t.payable || 0)}\n\u2022 *Received:* ${inr(t.received || 0)}\n${EMO.money} *Balance Due:* ${inr(bal)}${bal > 0 ? '\n\n' + EMO.point + ' *Pay securely here:*\nhttps://razorpay.me/@mustansirmalik/' + moneyText(bal) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
+  const waMsg = `${EMO.doc} *Invoice ${invNo} \u2014 ${FIRM_NAME}*\n\nDear *${t.linked || t.name}*,\n\nPlease find your invoice details for *"${t.name}"*:\n\n\u2022 *Total Billed:* ${inr(t.payable || 0)}\n\u2022 *Received:* ${inr(t.received || 0)}\n${EMO.money} *Balance Due:* ${inr(bal)}${bal > 0 ? '\n\n' + EMO.point + ' *Pay securely here:*\nhttps://razorpay.me/@mustansirmalik/' + moneyText(bal) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal(`Invoice ${invNo} \u2014 ${FIRM_NAME}`, `
     <div class="doc-paper">
       <div class="doc-paper-head">
         <div>
-          <div class="doc-firm-name">${escapeForHtml(FIRM_NAME)}</div>
-          <div class="doc-consultant-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <div class="doc-firm-name">${escapeForHtml(CONSULTANT_NAME)}</div>
           <div class="doc-firm-sub">${escapeForHtml(FIRM_TAGLINE)}</div>
         </div>
         <div style="text-align:right;">
@@ -3271,6 +3266,493 @@ function deleteLoanSubEntry(parentId, entryId, isBuiltIn) {
     renderFinancialsPage();
     showToast('Sub-entry reversed & deleted', 'warn');
   }, 'Delete', 'Cancel');
+}
+
+
+// ---- Party Ledger & Account Statement (Print / PDF / WhatsApp / Public Link) ----
+function buildPartyStatementData(id, isBuiltIn) {
+  const ledger = getFinLedger();
+  let party = null;
+  let fallbackDir = 'out';
+  let currentSigned = 0;
+
+  if (isBuiltIn) {
+    if (id === 'juzer') { party = ledger.loansGiven.juzer; fallbackDir = 'out'; }
+    else if (id === 'mhj') { party = ledger.loansTaken.mhj; fallbackDir = 'in'; }
+    else if (id === 'hatim') { party = ledger.loansTaken.hatim; fallbackDir = 'in'; }
+    currentSigned = getBuiltInLoanSignedNet(ledger, id);
+  } else {
+    party = (ledger.customLoans || []).find(x => String(x.id) === String(id));
+    if (!party) return null;
+    fallbackDir = party.type === 'taken' ? 'in' : 'out';
+    currentSigned = getCustomLoanSignedNet(party);
+  }
+  if (!party) return null;
+
+  const entries = (Array.isArray(party.entries) ? party.entries : []).map(en => ({
+    date: en.date || '',
+    desc: en.desc || (en.dir === 'in' ? 'Loan / Advance Taken' : 'Loan / Advance Given'),
+    mode: en.mode || party.mode || '',
+    dir: en.dir || fallbackDir,
+    amount: Math.round((Number(en.amount) || 0) * 100) / 100
+  }));
+
+  // Compute opening/base balance so that opening + sum(entries) === currentSigned exactly
+  const entriesSignedSum = entries.reduce((s, e) => s + (e.dir === 'out' ? e.amount : -e.amount), 0);
+  const openingSigned = Math.round((currentSigned - entriesSignedSum) * 100) / 100;
+
+  const rows = [];
+  let running = 0;
+  if (Math.abs(openingSigned) > 0.001) {
+    running = openingSigned;
+    rows.push({
+      date: 'Opening',
+      desc: party.note || 'Opening / Initial Balance',
+      mode: party.mode || '-',
+      gave: openingSigned > 0 ? openingSigned : 0,
+      took: openingSigned < 0 ? Math.abs(openingSigned) : 0,
+      balance: running
+    });
+  }
+
+  entries.slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).forEach(e => {
+    const delta = e.dir === 'out' ? e.amount : -e.amount;
+    running = Math.round((running + delta) * 100) / 100;
+    rows.push({
+      date: e.date || '-',
+      desc: e.desc,
+      mode: e.mode || '-',
+      gave: e.dir === 'out' ? e.amount : 0,
+      took: e.dir === 'in' ? e.amount : 0,
+      balance: running
+    });
+  });
+
+  const totalGave = Math.round(rows.reduce((s, r) => s + r.gave, 0) * 100) / 100;
+  const totalTook = Math.round(rows.reduce((s, r) => s + r.took, 0) * 100) / 100;
+
+  return {
+    name: party.name || 'Party',
+    phone: party.phone || '',
+    note: party.note || '',
+    asOf: new Date().toISOString().slice(0, 10),
+    rows,
+    totalGave,
+    totalTook,
+    closingSigned: currentSigned
+  };
+}
+
+function encodeStatementPayload(st) {
+  const compact = {
+    n: st.name || '',
+    p: st.phone || '',
+    d: st.asOf || '',
+    c: Number(st.closingSigned) || 0,
+    r: (st.rows || []).map(x => [x.date || '', x.desc || '', x.mode || '', Number(x.gave) || 0, Number(x.took) || 0, Number(x.balance) || 0])
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(compact));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeStatementPayload(encoded) {
+  let b64 = String(encoded || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const obj = JSON.parse(new TextDecoder().decode(bytes));
+  const rows = Array.isArray(obj.r) ? obj.r.map(x => ({
+    date: x[0] || '', desc: x[1] || '', mode: x[2] || '',
+    gave: Number(x[3]) || 0, took: Number(x[4]) || 0, balance: Number(x[5]) || 0
+  })) : [];
+  return {
+    name: obj.n || 'Party',
+    phone: obj.p || '',
+    asOf: obj.d || '',
+    closingSigned: Number(obj.c) || 0,
+    totalGave: Math.round(rows.reduce((s, r) => s + r.gave, 0) * 100) / 100,
+    totalTook: Math.round(rows.reduce((s, r) => s + r.took, 0) * 100) / 100,
+    rows
+  };
+}
+
+function getStatementShareUrl(st) {
+  const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+  const base = isHttp ? (location.origin + location.pathname) : LIVE_DASHBOARD_BASE;
+  return base + '?view=statement&s=' + encodeStatementPayload(st);
+}
+
+function buildPartyStatementHtml(st) {
+  const fmtD = (s) => {
+    if (!s || s === 'Opening') return s || '-';
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? s : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+  const balLabel = (v) => {
+    if (v > 0) return `<span style="color:#BE185D; font-weight:700;">${inr(v)} Dr</span>`;
+    if (v < 0) return `<span style="color:#B45309; font-weight:700;">${inr(Math.abs(v))} Cr</span>`;
+    return `<span style="color:#059669; font-weight:700;">Nil</span>`;
+  };
+  const netAbs = Math.abs(st.closingSigned);
+  const statusText = st.closingSigned > 0 ? `Receivable from ${st.name}` : (st.closingSigned < 0 ? `Payable to ${st.name}` : 'Account Settled (Nil)');
+  const statusColor = st.closingSigned > 0 ? '#BE185D' : (st.closingSigned < 0 ? '#B45309' : '#059669');
+
+  return `
+    <div class="doc-head">
+      <div>
+        <div class="firm">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sub">${escapeForHtml(FIRM_TAGLINE)}</div>
+      </div>
+      <div class="meta">
+        <div class="badge" style="background:#4F46E5;">Ledger Statement</div>
+        <div style="margin-top:8px;"><strong>As of:</strong> ${escapeForHtml(fmtD(st.asOf))}</div>
+        <div><strong>Entries:</strong> ${(st.rows || []).length}</div>
+      </div>
+    </div>
+    <div class="info-grid">
+      <div>
+        <div class="lbl">Account Ledger Of</div>
+        <div style="font-weight:700; font-size:15.5px;">${escapeForHtml(st.name)}</div>
+        ${st.phone ? `<div class="sub">Phone: ${escapeForHtml(st.phone)}</div>` : ''}
+      </div>
+      <div>
+        <div class="lbl">Closing Net Balance</div>
+        <div style="font-size:18px; font-weight:800; color:${statusColor};">${netAbs > 0 ? inr(netAbs) : 'Settled'}</div>
+        <div class="sub" style="color:${statusColor}; font-weight:600;">${escapeForHtml(statusText)}</div>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:92px;">Date</th>
+          <th>Particulars</th>
+          <th style="width:88px;">Mode</th>
+          <th class="r" style="width:105px;">Given / Dr</th>
+          <th class="r" style="width:105px;">Taken / Cr</th>
+          <th class="r" style="width:118px;">Balance</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${(st.rows || []).length ? st.rows.map(r => `
+          <tr>
+            <td style="white-space:nowrap;">${escapeForHtml(fmtD(r.date))}</td>
+            <td><strong>${escapeForHtml(r.desc)}</strong></td>
+            <td>${escapeForHtml(r.mode)}</td>
+            <td class="r">${r.gave > 0 ? inr(r.gave) : '-'}</td>
+            <td class="r">${r.took > 0 ? inr(r.took) : '-'}</td>
+            <td class="r" style="white-space:nowrap;">${balLabel(r.balance)}</td>
+          </tr>
+        `).join('') : `<tr><td colspan="6" style="text-align:center; color:#6B7280;">No transactions recorded.</td></tr>`}
+      </tbody>
+    </table>
+    <table class="totals">
+      <tbody>
+        <tr><td>Total Given / Paid (Dr)</td><td class="r">${inr(st.totalGave)}</td></tr>
+        <tr><td>Total Taken / Recd (Cr)</td><td class="r">${inr(st.totalTook)}</td></tr>
+        <tr class="grand"><td>Net Closing Balance</td><td class="r">${netAbs > 0 ? inr(netAbs) + (st.closingSigned > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>
+      </tbody>
+    </table>
+    <div class="sig-row">
+      <div class="sub">Dr = Receivable by ${escapeForHtml(FIRM_NAME)} &bull; Cr = Payable to ${escapeForHtml(st.name)}.<br>Please review and confirm if any discrepancy is found.</div>
+      <div class="sig-box">
+        <div class="sig-name" style="margin-top:18px;">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sig-role">Authorized Signatory</div>
+      </div>
+    </div>
+  `;
+}
+
+function printPartyStatement(id, isBuiltIn) {
+  const st = buildPartyStatementData(id, isBuiltIn);
+  if (!st) return;
+  openBrandedPrintWindow(`Ledger Statement - ${st.name} - ${FIRM_NAME}`, buildPartyStatementHtml(st));
+}
+
+function copyPartyStatementLink(id, isBuiltIn) {
+  const st = buildPartyStatementData(id, isBuiltIn);
+  if (!st) return;
+  copyTextToClipboard(getStatementShareUrl(st), 'Account statement link copied ' + CHK);
+}
+
+function openPartyStatementModal(id, isBuiltIn) {
+  const st = buildPartyStatementData(id, isBuiltIn);
+  if (!st) return;
+  const idJs = escapeJsStr(id);
+  const shareUrl = getStatementShareUrl(st);
+  const netAbs = Math.abs(st.closingSigned);
+  const statusTxt = st.closingSigned > 0 ? `Receivable: ${inr(netAbs)}` : (st.closingSigned < 0 ? `Payable: ${inr(netAbs)}` : 'Settled (Nil)');
+  const waMsg = `${EMO.doc} *Account Ledger Statement \u2014 ${FIRM_NAME}*\n*Party:* ${st.name}\n*As of:* ${st.asOf}\n\n\u2022 *Total Given (Dr):* ${inr(st.totalGave)}\n\u2022 *Total Taken / Recd (Cr):* ${inr(st.totalTook)}\n${EMO.money} *Net Closing Balance:* *${statusTxt}*\n\n${EMO.point} *View Full Ledger / Save as PDF / Print:*\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
+
+  showModal(`Ledger Statement \u2014 ${st.name}`, `
+    <div class="doc-paper">
+      <div class="doc-paper-head">
+        <div>
+          <div class="doc-firm-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <div class="doc-firm-sub">${escapeForHtml(FIRM_TAGLINE)}</div>
+        </div>
+        <div style="text-align:right;">
+          <span class="doc-type-badge">Statement</span>
+          <div style="font-size:11.5px; color:var(--muted); margin-top:6px;">As of ${escapeForHtml(st.asOf)}</div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:12.5px; margin-bottom:10px;">
+        <div><span style="color:var(--muted);">Party:</span> <strong>${escapeForHtml(st.name)}</strong>${st.phone ? ' (' + escapeForHtml(st.phone) + ')' : ''}</div>
+        <div style="font-weight:800; color:${st.closingSigned > 0 ? '#BE185D' : (st.closingSigned < 0 ? 'var(--amber)' : 'var(--green)')};">${escapeForHtml(statusTxt)}</div>
+      </div>
+      <div class="table-responsive" style="max-height:240px; overflow-y:auto; margin-bottom:10px;">
+        <table class="stmt-table">
+          <thead><tr><th>Date</th><th>Particulars</th><th class="text-right">Given</th><th class="text-right">Taken</th><th class="text-right">Balance</th></tr></thead>
+          <tbody>
+            ${st.rows.map(r => `
+              <tr>
+                <td style="white-space:nowrap;">${escapeForHtml(r.date)}</td>
+                <td>${escapeForHtml(r.desc)}</td>
+                <td class="text-right stmt-mono">${r.gave > 0 ? inr(r.gave) : '-'}</td>
+                <td class="text-right stmt-mono">${r.took > 0 ? inr(r.took) : '-'}</td>
+                <td class="text-right stmt-mono" style="white-space:nowrap; color:${r.balance > 0 ? '#BE185D' : (r.balance < 0 ? 'var(--amber)' : 'var(--green)')};">${r.balance === 0 ? 'Nil' : inr(Math.abs(r.balance)) + (r.balance > 0 ? ' Dr' : ' Cr')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+      <label>Client WhatsApp Number (optional)</label>
+      <input type="tel" id="stmtWaPhone" value="${escapeForHtml(st.phone || '')}" placeholder="e.g. 9876543210">
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="printPartyStatement('${idJs}', ${isBuiltIn})">${ICON.print} Print / Save PDF</button>
+        <button type="button" class="btn btn-quiet" onclick="copyPartyStatementLink('${idJs}', ${isBuiltIn})">Copy Share Link</button>
+      </div>
+    </div>
+  `, () => {
+    let raw = (document.getElementById('stmtWaPhone')?.value || st.phone || '').replace(/[^0-9]/g, '');
+    if (raw.length === 10) raw = '91' + raw;
+    window.open('https://api.whatsapp.com/send?' + (raw ? 'phone=' + raw + '&' : '') + 'text=' + encodeURIComponent(waMsg), '_blank');
+  }, 'Share on WhatsApp', 'Close', true);
+}
+
+function renderPublicStatementView(encodedParam) {
+  const gate = document.getElementById('authGate');
+  const sidebar = document.getElementById('appSidebar');
+  const shell = document.getElementById('appShell');
+  const main = document.querySelector('.app-main');
+  if (gate) gate.style.display = 'none';
+  if (sidebar) sidebar.style.display = 'none';
+  if (shell) shell.classList.add('public-family-mode');
+  if (!main) return;
+
+  try {
+    const st = decodeStatementPayload(encodedParam);
+    document.title = `Ledger Statement - ${st.name} - ${FIRM_NAME}`;
+    const pageUrl = window.location.href;
+    main.innerHTML = `
+      <div class="public-quote-wrap">
+        <div class="public-quote-toolbar">
+          <div>
+            <div style="font-weight:800; font-size:15px;">${escapeForHtml(FIRM_NAME)} &mdash; Account Statement (${escapeForHtml(st.name)})</div>
+            <div style="font-size:11.5px; opacity:0.9;">Prepared by ${escapeForHtml(CONSULTANT_NAME)} &bull; Click below to Save as PDF or Print</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-quiet" style="background:rgba(255,255,255,0.18); color:#fff; border-color:rgba(255,255,255,0.35);" onclick="copyTextToClipboard('${escapeJsStr(pageUrl)}', 'Statement link copied ' + CHK)">Copy Link</button>
+            <button type="button" class="btn btn-quiet" style="background:#FFFFFF; color:#4F46E5; border-color:#FFFFFF;" onclick="window.print()">${ICON.print} Save as PDF / Print</button>
+          </div>
+        </div>
+        <div class="public-quote-sheet">
+          ${buildPartyStatementHtml(st)}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    main.innerHTML = `
+      <div class="public-quote-wrap">
+        <div class="public-quote-sheet" style="text-align:center; padding:36px 20px;">
+          <div class="firm">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <p style="color:var(--red); margin-top:16px; font-weight:600;">This account statement link appears to be incomplete or invalid.</p>
+          <p style="color:var(--muted); font-size:12.5px;">Please ask ${escapeForHtml(CONSULTANT_NAME)} to share the statement link again.</p>
+        </div>
+      </div>
+    `;
+  }
+}
+
+
+// ---- Client Ledger & Account Statement (Invoices / Fees) ----
+function getClientNamesList() {
+  const feeTasks = tasks.filter(t => t && t.type === 'fee' && !isLoanFeeTask(t));
+  const map = new Map();
+  feeTasks.forEach(t => {
+    const raw = String(t.linked || t.name || '').trim();
+    if (!raw) return;
+    const key = raw.toLowerCase();
+    if (!map.has(key)) map.set(key, raw);
+  });
+  return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+}
+
+function buildClientStatementData(clientName) {
+  const targetKey = String(clientName || '').trim().toLowerCase();
+  const feeTasks = tasks.filter(t => {
+    if (!t || t.type !== 'fee' || isLoanFeeTask(t)) return false;
+    const nameKey = String(t.linked || t.name || '').trim().toLowerCase();
+    return nameKey === targetKey;
+  });
+  if (!feeTasks.length) return null;
+
+  const displayName = String(feeTasks[0].linked || feeTasks[0].name || clientName).trim();
+  const phone = (feeTasks.find(t => t.phone) || {}).phone || '';
+
+  const sorted = feeTasks.slice().sort((a, b) => {
+    const da = a.dueDate ? new Date(a.dueDate).getTime() : 0;
+    const db = b.dueDate ? new Date(b.dueDate).getTime() : 0;
+    return da - db;
+  });
+
+  const rows = [];
+  let running = 0;
+
+  sorted.forEach(t => {
+    const dateStr = t.dueDate ? new Date(t.dueDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const invTag = t.invoice ? ` [${String(t.invoice).split('|')[0].trim()}]` : '';
+    const payable = Math.round((Number(t.payable) || 0) * 100) / 100;
+    const discount = Math.round((Number(t.discount) || 0) * 100) / 100;
+    const received = Math.round((Number(t.received) || 0) * 100) / 100;
+
+    if (payable > 0) {
+      running = Math.round((running + payable) * 100) / 100;
+      rows.push({
+        date: dateStr,
+        desc: `${t.name}${invTag}`,
+        mode: 'Billed',
+        gave: payable,
+        took: 0,
+        balance: running
+      });
+    }
+    if (discount > 0) {
+      running = Math.round((running - discount) * 100) / 100;
+      rows.push({
+        date: dateStr,
+        desc: `Discount Allowed${invTag}`,
+        mode: 'Discount',
+        gave: 0,
+        took: discount,
+        balance: running
+      });
+    }
+    if (received > 0) {
+      running = Math.round((running - received) * 100) / 100;
+      rows.push({
+        date: dateStr,
+        desc: `Payment Received${invTag}`,
+        mode: 'Received',
+        gave: 0,
+        took: received,
+        balance: running
+      });
+    }
+  });
+
+  const totalGave = Math.round(rows.reduce((s, r) => s + r.gave, 0) * 100) / 100;
+  const totalTook = Math.round(rows.reduce((s, r) => s + r.took, 0) * 100) / 100;
+
+  return {
+    name: displayName,
+    phone,
+    asOf: new Date().toISOString().slice(0, 10),
+    rows,
+    totalGave,
+    totalTook,
+    closingSigned: running
+  };
+}
+
+function printClientStatement(clientName) {
+  const st = buildClientStatementData(clientName);
+  if (!st) return;
+  openBrandedPrintWindow(`Client Statement - ${st.name} - ${CONSULTANT_NAME}`, buildPartyStatementHtml(st));
+}
+
+function copyClientStatementLink(clientName) {
+  const st = buildClientStatementData(clientName);
+  if (!st) return;
+  copyTextToClipboard(getStatementShareUrl(st), 'Client account statement link copied ' + CHK);
+}
+
+function openClientStatementModal(clientName) {
+  const st = buildClientStatementData(clientName);
+  if (!st) {
+    showToast('No billing entries found for this client', 'warn');
+    return;
+  }
+  const nameJs = escapeJsStr(st.name);
+  const shareUrl = getStatementShareUrl(st);
+  const netAbs = Math.abs(st.closingSigned);
+  const statusTxt = st.closingSigned > 0 ? `Balance Due: ${inr(netAbs)}` : (st.closingSigned < 0 ? `Advance Credit: ${inr(netAbs)}` : 'Settled (Nil)');
+  const payLinkLine = st.closingSigned > 0 ? `\n\n${EMO.point} *Pay Due Balance (${inr(netAbs)}):*\nhttps://razorpay.me/@mustansirmalik/${moneyText(netAbs)}` : '';
+  const waMsg = `${EMO.doc} *Client Account Statement \u2014 ${CONSULTANT_NAME}*\n*Client:* ${st.name}\n*As of:* ${st.asOf}\n\n\u2022 *Total Billed (Dr):* ${inr(st.totalGave)}\n\u2022 *Total Received / Adj (Cr):* ${inr(st.totalTook)}\n${EMO.money} *Net Balance:* *${statusTxt}*${payLinkLine}\n\n${EMO.point} *View Full Ledger / Save as PDF / Print:*\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
+
+  showModal(`Client Statement \u2014 ${st.name}`, `
+    <div class="doc-paper">
+      <div class="doc-paper-head">
+        <div>
+          <div class="doc-firm-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <div class="doc-firm-sub">${escapeForHtml(FIRM_TAGLINE)}</div>
+        </div>
+        <div style="text-align:right;">
+          <span class="doc-type-badge">Client Ledger</span>
+          <div style="font-size:11.5px; color:var(--muted); margin-top:6px;">As of ${escapeForHtml(st.asOf)}</div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:12.5px; margin-bottom:10px;">
+        <div><span style="color:var(--muted);">Client:</span> <strong>${escapeForHtml(st.name)}</strong>${st.phone ? ' (' + escapeForHtml(st.phone) + ')' : ''}</div>
+        <div style="font-weight:800; color:${st.closingSigned > 0 ? 'var(--red)' : 'var(--green)'};">${escapeForHtml(statusTxt)}</div>
+      </div>
+      <div class="table-responsive" style="max-height:240px; overflow-y:auto; margin-bottom:10px;">
+        <table class="stmt-table">
+          <thead><tr><th>Date</th><th>Particulars</th><th class="text-right">Billed (Dr)</th><th class="text-right">Recd (Cr)</th><th class="text-right">Balance</th></tr></thead>
+          <tbody>
+            ${st.rows.map(r => `
+              <tr>
+                <td style="white-space:nowrap;">${escapeForHtml(r.date)}</td>
+                <td>${escapeForHtml(r.desc)}</td>
+                <td class="text-right stmt-mono">${r.gave > 0 ? inr(r.gave) : '-'}</td>
+                <td class="text-right stmt-mono" style="color:var(--green);">${r.took > 0 ? inr(r.took) : '-'}</td>
+                <td class="text-right stmt-mono" style="white-space:nowrap; color:${r.balance > 0 ? 'var(--red)' : 'var(--green)'};">${r.balance === 0 ? 'Nil' : inr(Math.abs(r.balance)) + (r.balance > 0 ? ' Dr' : ' Cr')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+      <label>Client WhatsApp Number (optional)</label>
+      <input type="tel" id="cStmtWaPhone" value="${escapeForHtml(st.phone || '')}" placeholder="e.g. 9876543210">
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="printClientStatement('${nameJs}')">${ICON.print} Print / Save PDF</button>
+        <button type="button" class="btn btn-quiet" onclick="copyClientStatementLink('${nameJs}')">Copy Share Link</button>
+      </div>
+    </div>
+  `, () => {
+    let raw = (document.getElementById('cStmtWaPhone')?.value || st.phone || '').replace(/[^0-9]/g, '');
+    if (raw.length === 10) raw = '91' + raw;
+    window.open('https://api.whatsapp.com/send?' + (raw ? 'phone=' + raw + '&' : '') + 'text=' + encodeURIComponent(waMsg), '_blank');
+  }, 'Share on WhatsApp', 'Close', true);
+}
+
+function openClientStatementPickerModal() {
+  const clients = getClientNamesList();
+  if (!clients.length) {
+    showToast('No client billing records yet', 'warn');
+    return;
+  }
+  showModal('Select Client for Account Statement', `
+    <label>Choose Client</label>
+    <select id="pickClientStmt">
+      ${clients.map(c => `<option value="${escapeForHtml(c)}">${escapeForHtml(c)}</option>`).join('')}
+    </select>
+  `, () => {
+    const picked = document.getElementById('pickClientStmt')?.value;
+    if (picked) setTimeout(() => openClientStatementModal(picked), 60);
+  }, 'Open Statement', 'Cancel');
 }
 
 function onExpenseCategorySelect(val) {
@@ -4083,6 +4565,7 @@ function renderInvoicesPage() {
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <input type="text" value="${escapeForHtml(invSearch)}" placeholder="Search client or invoice #..." oninput="onInvSearch(this.value)" style="height:36px; border:1px solid var(--rule); border-radius:999px; padding:0 14px; font-size:12.5px; outline:none; background:#fff;">
+        <button type="button" class="btn btn-quiet" style="border-color:var(--accent-border); color:var(--accent);" onclick="openClientStatementPickerModal()">${ICON.doc} Client Statement</button>
         <button type="button" class="btn btn-primary" onclick="switchPage('quotations'); openQuotationModal();">+ Make Quotation</button>
         <button type="button" class="btn btn-quiet" onclick="exportInvoicesCsv()">${ICON.download} Export CSV</button>
       </div>
@@ -4118,6 +4601,7 @@ function renderInvoicesPage() {
                     <td class="text-right stmt-mono" style="color:${bal > 0 ? 'var(--red)' : 'var(--green)'};">${bal > 0 ? inr(bal) : 'Settled ' + CHK}</td>
                     <td style="white-space:nowrap; display:flex; gap:4px; flex-wrap:wrap;">
                       <button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="generateOrOpenInvoice('${idJs}')">${t.invoice ? 'View Invoice' : 'Issue Invoice'}</button>
+                      <button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px; border-color:var(--accent-border); color:var(--accent);" onclick="openClientStatementModal('${escapeJsStr(t.linked || t.name)}')">Statement</button>
                       ${(Number(t.received) || 0) > 0 ? `<button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="offerReceipt('${idJs}')">Receipt</button>` : ''}
                       ${bal > 0 ? `<button type="button" class="btn btn-wa" style="height:26px; font-size:11px; padding:0 8px;" onclick="sendWhatsAppReminder('${idJs}', ${bal})">Remind</button>` : ''}
                       ${bal > 0 ? `<button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="copyPayLink(${bal})">Copy Link</button>` : ''}
@@ -4134,7 +4618,7 @@ function renderInvoicesPage() {
 }
 
 
-// ---- Customer Quotation Maker (Royal Consultancy — Mustannsirr Mallik) ----
+// ---- Customer Quotation Maker (Mustannsirr Mallik) ----
 function setQuoteFilter(f) {
   quoteFilter = f;
   renderQuotationsPage();
@@ -4225,7 +4709,7 @@ function openQuotationModal(editId) {
 
   showModal(existing ? `Edit Quotation ${q.quoteNo}` : `+ New Quotation \u2014 ${FIRM_NAME}`, `
     <div style="font-size:11.5px; font-weight:700; color:var(--accent); margin-bottom:10px;">
-      Issuing as: ${escapeForHtml(FIRM_NAME)} &bull; ${escapeForHtml(CONSULTANT_NAME)}
+      Issuing as: ${escapeForHtml(CONSULTANT_NAME)} &bull; Tax &amp; Accounts
     </div>
     <div class="q-form-grid">
       <div>
@@ -4355,8 +4839,7 @@ function buildQuotationHtml(q) {
   return `
     <div class="doc-head">
       <div>
-        <div class="firm">${escapeForHtml(FIRM_NAME)}</div>
-        <div class="consultant">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="firm">${escapeForHtml(CONSULTANT_NAME)}</div>
         <div class="sub">${escapeForHtml(FIRM_TAGLINE)}</div>
       </div>
       <div class="meta">
@@ -4414,8 +4897,7 @@ function buildQuotationHtml(q) {
     <div class="sig-row">
       <div class="sub">We look forward to serving you. Please reply to confirm acceptance.</div>
       <div class="sig-box">
-        <div class="sig-firm">For ${escapeForHtml(FIRM_NAME)}</div>
-        <div class="sig-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sig-name" style="margin-top:18px;">${escapeForHtml(CONSULTANT_NAME)}</div>
         <div class="sig-role">Authorized Signatory</div>
       </div>
     </div>
@@ -4505,7 +4987,7 @@ function copyQuotationShareLink(id) {
 }
 
 function showPostWhatsAppQuoteLinkModal(q, phoneRaw, shareUrl) {
-  const linkMsg = `${EMO.doc} *Save as PDF / Print Quotation (${q.quoteNo})*\n\nDear *${q.customerName}*,\n\nClick the link below to view, print, or save your official quotation from *${FIRM_NAME}* as a PDF:\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*`;
+  const linkMsg = `${EMO.doc} *Save as PDF / Print Quotation (${q.quoteNo})*\n\nDear *${q.customerName}*,\n\nClick the link below to view, print, or save your official quotation from *${FIRM_NAME}* as a PDF:\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*`;
   const waOnlyLinkUrl = 'https://api.whatsapp.com/send?' + (phoneRaw ? 'phone=' + phoneRaw + '&' : '') + 'text=' + encodeURIComponent(linkMsg);
 
   showModal(`Client PDF / Print Link \u2014 ${q.quoteNo}`, `
@@ -4534,7 +5016,7 @@ function sendQuotationWhatsApp(id) {
     return `${i + 1}. ${it.desc}${Number(it.qty) !== 1 ? ' (x' + it.qty + ')' : ''} \u2014 *${inr(amt)}*`;
   }).join('\n');
 
-  const msg = `${EMO.doc} *QUOTATION \u2014 ${FIRM_NAME}*\n*Quote #:* ${q.quoteNo}\n*Date:* ${q.date}${q.validUntil ? ' | *Valid Until:* ' + q.validUntil : ''}\n\nDear *${q.customerName}*,\n\nPlease find our quotation for *${q.subject || 'Professional Services'}*:\n\n${itemLines}\n${t.discount > 0 ? '\nDiscount: -' + inr(t.discount) : ''}${t.gstPct > 0 ? '\nGST (' + t.gstPct + '%): +' + inr(t.gstAmt) : ''}\n${EMO.money} *Total Estimate: ${inr(t.grandTotal)}*${q.terms ? '\n\n*Terms:*\n' + q.terms : ''}\n\n${EMO.point} *View / Save as PDF / Print Quotation:*\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
+  const msg = `${EMO.doc} *QUOTATION \u2014 ${FIRM_NAME}*\n*Quote #:* ${q.quoteNo}\n*Date:* ${q.date}${q.validUntil ? ' | *Valid Until:* ' + q.validUntil : ''}\n\nDear *${q.customerName}*,\n\nPlease find our quotation for *${q.subject || 'Professional Services'}*:\n\n${itemLines}\n${t.discount > 0 ? '\nDiscount: -' + inr(t.discount) : ''}${t.gstPct > 0 ? '\nGST (' + t.gstPct + '%): +' + inr(t.gstAmt) : ''}\n${EMO.money} *Total Estimate: ${inr(t.grandTotal)}*${q.terms ? '\n\n*Terms:*\n' + q.terms : ''}\n\n${EMO.point} *View / Save as PDF / Print Quotation:*\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal(`Send Quotation ${q.quoteNo} on WhatsApp`, `
     <label>Customer WhatsApp Number (optional &mdash; leave blank to pick in WhatsApp)</label>
@@ -4595,8 +5077,7 @@ function renderPublicQuotationView(encodedParam) {
     main.innerHTML = `
       <div class="public-quote-wrap">
         <div class="public-quote-sheet" style="text-align:center; padding:36px 20px;">
-          <div class="firm">${escapeForHtml(FIRM_NAME)}</div>
-          <div class="consultant">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <div class="firm">${escapeForHtml(CONSULTANT_NAME)}</div>
           <p style="color:var(--red); margin-top:16px; font-weight:600;">This quotation link appears to be incomplete or invalid.</p>
           <p style="color:var(--muted); font-size:12.5px;">Please ask ${escapeForHtml(CONSULTANT_NAME)} to share the quotation link again.</p>
         </div>
@@ -4615,8 +5096,7 @@ function previewQuotation(id) {
     <div class="doc-paper">
       <div class="doc-paper-head">
         <div>
-          <div class="doc-firm-name">${escapeForHtml(FIRM_NAME)}</div>
-          <div class="doc-consultant-name">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <div class="doc-firm-name">${escapeForHtml(CONSULTANT_NAME)}</div>
           <div class="doc-firm-sub">${escapeForHtml(FIRM_TAGLINE)}</div>
         </div>
         <div style="text-align:right;">
@@ -4725,7 +5205,7 @@ function exportQuotationsCsv() {
     rows.push([q.quoteNo, q.date, q.validUntil || '', q.customerName, q.customerPhone || '', q.subject || '', t.subtotal, t.discount, t.gstPct, t.grandTotal, q.status || 'Draft']);
   });
   const csv = rows.map(r => r.map(csvCell).join(',')).join('\n');
-  downloadFile(`royal-consultancy-quotations-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv');
+  downloadFile(`mm-quotations-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv');
   showToast('Quotations CSV exported ' + CHK, 'success');
 }
 
@@ -4750,7 +5230,7 @@ function renderQuotationsPage() {
 
   el.innerHTML = `
     <div class="fin-hero-grid">
-      <div class="fin-card"><div class="f-lbl">Total Quotations</div><div class="f-val">${allQuotes.length}</div><div class="f-sub">${escapeForHtml(FIRM_NAME)} &bull; ${escapeForHtml(CONSULTANT_NAME)}</div></div>
+      <div class="fin-card"><div class="f-lbl">Total Quotations</div><div class="f-val">${allQuotes.length}</div><div class="f-sub">${escapeForHtml(CONSULTANT_NAME)} &bull; Tax &amp; Accounts</div></div>
       <div class="fin-card"><div class="f-lbl">Total Quoted Value</div><div class="f-val" style="color:var(--accent);">${inr(totalQuoted)}</div><div class="f-sub">All proposals</div></div>
       <div class="fin-card"><div class="f-lbl">Accepted / Converted</div><div class="f-val" style="color:var(--green);">${inr(wonValue)}</div><div class="f-sub">Confirmed business</div></div>
       <div class="fin-card"><div class="f-lbl">Open Follow-ups</div><div class="f-val" style="color:var(--amber);">${pendingCount}</div><div class="f-sub">Draft &amp; Sent quotes</div></div>
@@ -5093,6 +5573,7 @@ function renderFinancialsPage() {
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; align-items:center;">
               <button type="button" class="btn btn-quiet" style="height:28px; font-size:11px; padding:0 9px;" onclick="openAddLoanEntryModal('${idJs}', ${isBuiltIn})">+ Give / Take</button>
               <button type="button" class="btn btn-primary" style="height:28px; font-size:11px; padding:0 9px;" onclick="recordLoanRepayment('${idJs}', ${isBuiltIn})">+ Repay</button>
+              <button type="button" class="btn btn-quiet" style="height:28px; font-size:11px; padding:0 9px; border-color:var(--accent-border); color:var(--accent);" onclick="openPartyStatementModal('${idJs}', ${isBuiltIn})">${ICON.doc} Statement</button>
               ${signedNet > 0 ? `<button type="button" class="btn btn-wa" style="height:28px; font-size:11px; padding:0 9px;" onclick="sendCustomLoanReminder('${escapeJsStr(name)}','${escapeJsStr(phone || '')}',${absVal})">Remind</button>` : ''}
               ${!isBuiltIn ? `<button type="button" class="act del" style="margin-left:auto;" onclick="deleteCustomLoan('${idJs}')">${ICON.x}</button>` : ''}
             </div>
@@ -5433,6 +5914,7 @@ function render() {
             ${balance > 0 ? `<button class="act" onclick="copyPayLink(${balance})">Copy Link</button>` : ''}
             ${(Number(t.received) || 0) > 0 ? `<button class="act" onclick="offerReceipt('${idJs}')">Receipt</button>` : ''}
             <button class="act" onclick="generateOrOpenInvoice('${idJs}')">${t.invoice ? 'View Invoice' : 'Invoice'}</button>
+            <button class="act" onclick="openClientStatementModal('${escapeJsStr(t.linked || t.name)}')">Statement</button>
           ` : ''}
           <button class="act" onclick="editTask('${idJs}')">Edit</button>
           <button class="act" onclick="setRemark('${idJs}')">Note</button>
@@ -5604,6 +6086,10 @@ function bootDashboard() {
       renderPublicQuotationView(urlParams.get('q'));
       return;
     }
+    if (urlParams.get('view') === 'statement' && urlParams.get('s')) {
+      renderPublicStatementView(urlParams.get('s'));
+      return;
+    }
     const isZiyaratPublic = urlParams.get('view') === 'ziyarat';
     if (isZiyaratPublic) {
       isFamilyPublicView = true;
@@ -5656,7 +6142,8 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('DOMContentLoaded', bootDashboard);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && new URLSearchParams(location.search).get('view') !== 'quote') {
+  const _pubView = new URLSearchParams(location.search).get('view');
+  if (document.visibilityState === 'visible' && _pubView !== 'quote' && _pubView !== 'statement') {
     syncCloudFinLedger();
     pullFromCalendar();
   }
