@@ -1141,7 +1141,7 @@
             <span class="nav-icon-box">
               <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6"/><path d="M9 11h3"/></svg>
             </span>
-            <span>Quotations</span>
+            <span>Proposals</span>
           </span>
           <span class="nav-badge" id="quoteBadge" style="display:none; background:var(--accent);">0</span>
         </button>
@@ -4566,7 +4566,7 @@ function renderInvoicesPage() {
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <input type="text" value="${escapeForHtml(invSearch)}" placeholder="Search client or invoice #..." oninput="onInvSearch(this.value)" style="height:36px; border:1px solid var(--rule); border-radius:999px; padding:0 14px; font-size:12.5px; outline:none; background:#fff;">
         <button type="button" class="btn btn-quiet" style="border-color:var(--accent-border); color:var(--accent);" onclick="openClientStatementPickerModal()">${ICON.doc} Client Statement</button>
-        <button type="button" class="btn btn-primary" onclick="switchPage('quotations'); openQuotationModal();">+ Make Quotation</button>
+        <button type="button" class="btn btn-primary" onclick="switchPage('quotations'); openQuotationModal();">+ Make Proposal</button>
         <button type="button" class="btn btn-quiet" onclick="exportInvoicesCsv()">${ICON.download} Export CSV</button>
       </div>
     </div>
@@ -4631,9 +4631,9 @@ function onQuoteSearch(v) {
 
 function nextQuotationNumber(ledger) {
   const ym = new Date().toISOString().slice(0, 7);
-  const existing = (ledger.quotations || []).filter(q => q && String(q.quoteNo || '').startsWith('QTN-' + ym));
+  const existing = (ledger.quotations || []).filter(q => q && (String(q.quoteNo || '').startsWith('PRP-' + ym) || String(q.quoteNo || '').startsWith('QTN-' + ym)));
   const seq = String(existing.length + 1).padStart(3, '0');
-  return `QTN-${ym}-${seq}`;
+  return `PRP-${ym}-${seq}`;
 }
 
 function calcQuotationTotals(q) {
@@ -4704,16 +4704,16 @@ function openQuotationModal(editId) {
     items: [{ desc: '', qty: 1, rate: '' }],
     discount: 0,
     gstPct: 0,
-    terms: '1. This quotation is valid for 15 days from the date of issue.\n2. 50% advance payment to initiate work; balance upon completion.\n3. Government / portal statutory fees, if any, are payable as actuals.'
+    terms: '1. This proposal is valid for 15 days from the date of issue.\n2. 50% advance payment to initiate work; balance upon completion.\n3. Government / portal statutory fees, if any, are payable as actuals.'
   };
 
-  showModal(existing ? `Edit Quotation ${q.quoteNo}` : `+ New Quotation \u2014 ${FIRM_NAME}`, `
+  showModal(existing ? `Edit Proposal ${q.quoteNo}` : `+ New Proposal \u2014 ${FIRM_NAME}`, `
     <div style="font-size:11.5px; font-weight:700; color:var(--accent); margin-bottom:10px;">
       Issuing as: ${escapeForHtml(CONSULTANT_NAME)} &bull; Tax &amp; Accounts
     </div>
     <div class="q-form-grid">
       <div>
-        <label>Quotation #</label>
+        <label>Proposal #</label>
         <input type="text" id="qNo" value="${escapeForHtml(q.quoteNo)}">
       </div>
       <div>
@@ -4821,8 +4821,8 @@ function openQuotationModal(editId) {
     saveFinLedger(fresh);
     updateFinNavBadge();
     renderQuotationsPage();
-    showToast(existing ? 'Quotation updated ' + CHK : 'Quotation created ' + CHK, 'success');
-  }, existing ? 'Update Quotation' : 'Save Quotation', 'Cancel', true);
+    showToast(existing ? 'Proposal updated ' + CHK : 'Proposal created ' + CHK, 'success');
+  }, existing ? 'Update Proposal' : 'Save Proposal', 'Cancel', true);
 
   (q.items && q.items.length ? q.items : [{ desc: '', qty: 1, rate: '' }]).forEach(it => {
     addQuoteItemRow(it.desc || '', it.qty ?? 1, it.rate ?? '');
@@ -4843,15 +4843,15 @@ function buildQuotationHtml(q) {
         <div class="sub">${escapeForHtml(FIRM_TAGLINE)}</div>
       </div>
       <div class="meta">
-        <div class="badge">Quotation</div>
-        <div style="margin-top:8px;"><strong>Quotation #:</strong> ${escapeForHtml(q.quoteNo)}</div>
+        <div class="badge">Proposal</div>
+        <div style="margin-top:8px;"><strong>Proposal #:</strong> ${escapeForHtml(q.quoteNo)}</div>
         <div><strong>Date:</strong> ${escapeForHtml(fmtD(q.date))}</div>
         ${q.validUntil ? `<div><strong>Valid Until:</strong> ${escapeForHtml(fmtD(q.validUntil))}</div>` : ''}
       </div>
     </div>
     <div class="info-grid">
       <div>
-        <div class="lbl">Quotation Prepared For</div>
+        <div class="lbl">Proposal Prepared For</div>
         <div style="font-weight:700; font-size:15px;">${escapeForHtml(q.customerName)}</div>
         ${q.customerAddress ? `<div class="sub">${escapeForHtml(q.customerAddress)}</div>` : ''}
         ${q.customerPhone ? `<div class="sub">Phone: ${escapeForHtml(q.customerPhone)}</div>` : ''}
@@ -4908,7 +4908,7 @@ function printQuotation(id) {
   const ledger = getFinLedger();
   const q = (ledger.quotations || []).find(x => x.id === id);
   if (!q) return;
-  openBrandedPrintWindow(`Quotation ${q.quoteNo} - ${q.customerName} - ${FIRM_NAME}`, buildQuotationHtml(q));
+  openBrandedPrintWindow(`Proposal ${q.quoteNo} - ${q.customerName} - ${FIRM_NAME}`, buildQuotationHtml(q));
 }
 
 const LIVE_DASHBOARD_BASE = 'https://mustansirrmalikworkdashboard.netlify.app/';
@@ -4961,7 +4961,7 @@ function decodeQuotePayload(encoded) {
 function getQuotationShareUrl(q) {
   const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
   const base = isHttp ? (location.origin + location.pathname) : LIVE_DASHBOARD_BASE;
-  return base + '?view=quote&q=' + encodeQuotePayload(q);
+  return base + '?view=proposal&q=' + encodeQuotePayload(q);
 }
 
 function copyTextToClipboard(text, successMsg) {
@@ -4987,12 +4987,12 @@ function copyQuotationShareLink(id) {
 }
 
 function showPostWhatsAppQuoteLinkModal(q, phoneRaw, shareUrl) {
-  const linkMsg = `${EMO.doc} *Save as PDF / Print Quotation (${q.quoteNo})*\n\nDear *${q.customerName}*,\n\nClick the link below to view, print, or save your official quotation from *${FIRM_NAME}* as a PDF:\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*`;
+  const linkMsg = `${EMO.doc} *Save as PDF / Print Proposal (${q.quoteNo})*\n\nDear *${q.customerName}*,\n\nClick the link below to view, print, or save your official proposal from *${FIRM_NAME}* as a PDF:\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*`;
   const waOnlyLinkUrl = 'https://api.whatsapp.com/send?' + (phoneRaw ? 'phone=' + phoneRaw + '&' : '') + 'text=' + encodeURIComponent(linkMsg);
 
   showModal(`Client PDF / Print Link \u2014 ${q.quoteNo}`, `
     <div style="background:var(--green-soft); border:1px solid var(--green-border); color:#065F46; padding:9px 12px; border-radius:10px; font-size:12px; font-weight:600; margin-bottom:12px;">
-      ${CHK} Quotation opened in WhatsApp with the client PDF/Print link included. You can also copy or resend the direct link below:
+      ${CHK} Proposal opened in WhatsApp with the client PDF/Print link included. You can also copy or resend the direct link below:
     </div>
     <label>Direct Client Link (Save as PDF / Print)</label>
     <input type="text" id="postQuoteShareUrl" value="${escapeForHtml(shareUrl)}" readonly onclick="this.select()">
@@ -5016,9 +5016,9 @@ function sendQuotationWhatsApp(id) {
     return `${i + 1}. ${it.desc}${Number(it.qty) !== 1 ? ' (x' + it.qty + ')' : ''} \u2014 *${inr(amt)}*`;
   }).join('\n');
 
-  const msg = `${EMO.doc} *QUOTATION \u2014 ${FIRM_NAME}*\n*Quote #:* ${q.quoteNo}\n*Date:* ${q.date}${q.validUntil ? ' | *Valid Until:* ' + q.validUntil : ''}\n\nDear *${q.customerName}*,\n\nPlease find our quotation for *${q.subject || 'Professional Services'}*:\n\n${itemLines}\n${t.discount > 0 ? '\nDiscount: -' + inr(t.discount) : ''}${t.gstPct > 0 ? '\nGST (' + t.gstPct + '%): +' + inr(t.gstAmt) : ''}\n${EMO.money} *Total Estimate: ${inr(t.grandTotal)}*${q.terms ? '\n\n*Terms:*\n' + q.terms : ''}\n\n${EMO.point} *View / Save as PDF / Print Quotation:*\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
+  const msg = `${EMO.doc} *PROPOSAL \u2014 ${FIRM_NAME}*\n*Proposal #:* ${q.quoteNo}\n*Date:* ${q.date}${q.validUntil ? ' | *Valid Until:* ' + q.validUntil : ''}\n\nDear *${q.customerName}*,\n\nPlease find our proposal for *${q.subject || 'Professional Services'}*:\n\n${itemLines}\n${t.discount > 0 ? '\nDiscount: -' + inr(t.discount) : ''}${t.gstPct > 0 ? '\nGST (' + t.gstPct + '%): +' + inr(t.gstAmt) : ''}\n${EMO.money} *Total Estimate: ${inr(t.grandTotal)}*${q.terms ? '\n\n*Terms:*\n' + q.terms : ''}\n\n${EMO.point} *View / Save as PDF / Print Proposal:*\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
-  showModal(`Send Quotation ${q.quoteNo} on WhatsApp`, `
+  showModal(`Send Proposal ${q.quoteNo} on WhatsApp`, `
     <label>Customer WhatsApp Number (optional &mdash; leave blank to pick in WhatsApp)</label>
     <input type="tel" id="qWaPhone" value="${escapeForHtml(q.customerPhone || '')}" placeholder="e.g. 9876543210">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
@@ -5054,17 +5054,17 @@ function renderPublicQuotationView(encodedParam) {
 
   try {
     const q = decodeQuotePayload(encodedParam);
-    document.title = `Quotation ${q.quoteNo || ''} - ${FIRM_NAME}`;
+    document.title = `Proposal ${q.quoteNo || ''} - ${FIRM_NAME}`;
     const pageUrl = window.location.href;
     main.innerHTML = `
       <div class="public-quote-wrap">
         <div class="public-quote-toolbar">
           <div>
-            <div style="font-weight:800; font-size:15px;">${escapeForHtml(FIRM_NAME)} &mdash; Quotation ${escapeForHtml(q.quoteNo)}</div>
+            <div style="font-weight:800; font-size:15px;">${escapeForHtml(FIRM_NAME)} &mdash; Proposal ${escapeForHtml(q.quoteNo)}</div>
             <div style="font-size:11.5px; opacity:0.9;">Prepared by ${escapeForHtml(CONSULTANT_NAME)} &bull; Click below to Save as PDF or Print</div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-quiet" style="background:rgba(255,255,255,0.18); color:#fff; border-color:rgba(255,255,255,0.35);" onclick="copyTextToClipboard('${escapeJsStr(pageUrl)}', 'Quotation link copied ' + CHK)">Copy Link</button>
+            <button type="button" class="btn btn-quiet" style="background:rgba(255,255,255,0.18); color:#fff; border-color:rgba(255,255,255,0.35);" onclick="copyTextToClipboard('${escapeJsStr(pageUrl)}', 'Proposal link copied ' + CHK)">Copy Link</button>
             <button type="button" class="btn btn-quiet" style="background:#FFFFFF; color:#4F46E5; border-color:#FFFFFF;" onclick="window.print()">${ICON.print} Save as PDF / Print</button>
           </div>
         </div>
@@ -5078,8 +5078,8 @@ function renderPublicQuotationView(encodedParam) {
       <div class="public-quote-wrap">
         <div class="public-quote-sheet" style="text-align:center; padding:36px 20px;">
           <div class="firm">${escapeForHtml(CONSULTANT_NAME)}</div>
-          <p style="color:var(--red); margin-top:16px; font-weight:600;">This quotation link appears to be incomplete or invalid.</p>
-          <p style="color:var(--muted); font-size:12.5px;">Please ask ${escapeForHtml(CONSULTANT_NAME)} to share the quotation link again.</p>
+          <p style="color:var(--red); margin-top:16px; font-weight:600;">This proposal link appears to be incomplete or invalid.</p>
+          <p style="color:var(--muted); font-size:12.5px;">Please ask ${escapeForHtml(CONSULTANT_NAME)} to share the proposal link again.</p>
         </div>
       </div>
     `;
@@ -5092,7 +5092,7 @@ function previewQuotation(id) {
   if (!q) return;
   const t = calcQuotationTotals(q);
   const idJs = escapeJsStr(id);
-  showModal(`Quotation ${q.quoteNo} \u2014 ${FIRM_NAME}`, `
+  showModal(`Proposal ${q.quoteNo} \u2014 ${FIRM_NAME}`, `
     <div class="doc-paper">
       <div class="doc-paper-head">
         <div>
@@ -5100,7 +5100,7 @@ function previewQuotation(id) {
           <div class="doc-firm-sub">${escapeForHtml(FIRM_TAGLINE)}</div>
         </div>
         <div style="text-align:right;">
-          <span class="doc-type-badge">Quotation</span>
+          <span class="doc-type-badge">Proposal</span>
           <div style="font-size:12px; font-weight:700; margin-top:6px;">${escapeForHtml(q.quoteNo)}</div>
           <div style="font-size:11px; color:var(--muted);">Date: ${escapeForHtml(q.date)}${q.validUntil ? ' &bull; Valid: ' + escapeForHtml(q.validUntil) : ''}</div>
         </div>
@@ -5139,7 +5139,7 @@ function convertQuotationToInvoice(id) {
   if (!q) return;
   const t = calcQuotationTotals(q);
   showModal(`Convert ${q.quoteNo} to Invoice / Fee?`, `
-    <div class="hint">Creates a Fee &amp; Invoice entry for <strong>${escapeForHtml(q.customerName)}</strong> of <strong>${inr(t.grandTotal)}</strong> and marks this quotation as <strong>Converted</strong>.</div>
+    <div class="hint">Creates a Fee &amp; Invoice entry for <strong>${escapeForHtml(q.customerName)}</strong> of <strong>${inr(t.grandTotal)}</strong> and marks this proposal as <strong>Converted</strong>.</div>
     <label>Advance Received Now (&#8377;)</label>
     <input type="number" id="convReceived" value="0" min="0" step="any">
   `, () => {
@@ -5185,28 +5185,28 @@ function deleteQuotation(id) {
   const ledger = getFinLedger();
   const q = (ledger.quotations || []).find(x => x.id === id);
   if (!q) return;
-  showModal(`Delete Quotation ${q.quoteNo}?`, `<div class="hint">Removes quotation for <strong>${escapeForHtml(q.customerName)}</strong>.</div>`, () => {
+  showModal(`Delete Proposal ${q.quoteNo}?`, `<div class="hint">Removes proposal for <strong>${escapeForHtml(q.customerName)}</strong>.</div>`, () => {
     const fresh = getFinLedger();
     fresh.quotations = (fresh.quotations || []).filter(x => x.id !== id);
     fresh.deletedIds.push(id);
     saveFinLedger(fresh);
     updateFinNavBadge();
     renderQuotationsPage();
-    showToast('Quotation deleted', 'warn');
+    showToast('Proposal deleted', 'warn');
   }, 'Delete', 'Cancel');
 }
 
 function exportQuotationsCsv() {
   const ledger = getFinLedger();
   const list = ledger.quotations || [];
-  const rows = [['Quote #', 'Date', 'Valid Until', 'Customer', 'Phone', 'Subject', 'Subtotal', 'Discount', 'GST %', 'Grand Total', 'Status']];
+  const rows = [['Proposal #', 'Date', 'Valid Until', 'Customer', 'Phone', 'Subject', 'Subtotal', 'Discount', 'GST %', 'Grand Total', 'Status']];
   list.forEach(q => {
     const t = calcQuotationTotals(q);
     rows.push([q.quoteNo, q.date, q.validUntil || '', q.customerName, q.customerPhone || '', q.subject || '', t.subtotal, t.discount, t.gstPct, t.grandTotal, q.status || 'Draft']);
   });
   const csv = rows.map(r => r.map(csvCell).join(',')).join('\n');
-  downloadFile(`mm-quotations-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv');
-  showToast('Quotations CSV exported ' + CHK, 'success');
+  downloadFile(`mm-proposals-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv');
+  showToast('Proposals CSV exported ' + CHK, 'success');
 }
 
 function renderQuotationsPage() {
@@ -5230,10 +5230,10 @@ function renderQuotationsPage() {
 
   el.innerHTML = `
     <div class="fin-hero-grid">
-      <div class="fin-card"><div class="f-lbl">Total Quotations</div><div class="f-val">${allQuotes.length}</div><div class="f-sub">${escapeForHtml(CONSULTANT_NAME)} &bull; Tax &amp; Accounts</div></div>
-      <div class="fin-card"><div class="f-lbl">Total Quoted Value</div><div class="f-val" style="color:var(--accent);">${inr(totalQuoted)}</div><div class="f-sub">All proposals</div></div>
+      <div class="fin-card"><div class="f-lbl">Total Proposals</div><div class="f-val">${allQuotes.length}</div><div class="f-sub">${escapeForHtml(CONSULTANT_NAME)} &bull; Tax &amp; Accounts</div></div>
+      <div class="fin-card"><div class="f-lbl">Total Proposal Value</div><div class="f-val" style="color:var(--accent);">${inr(totalQuoted)}</div><div class="f-sub">All proposals</div></div>
       <div class="fin-card"><div class="f-lbl">Accepted / Converted</div><div class="f-val" style="color:var(--green);">${inr(wonValue)}</div><div class="f-sub">Confirmed business</div></div>
-      <div class="fin-card"><div class="f-lbl">Open Follow-ups</div><div class="f-val" style="color:var(--amber);">${pendingCount}</div><div class="f-sub">Draft &amp; Sent quotes</div></div>
+      <div class="fin-card"><div class="f-lbl">Open Follow-ups</div><div class="f-val" style="color:var(--amber);">${pendingCount}</div><div class="f-sub">Draft &amp; Sent proposals</div></div>
     </div>
 
     <div class="filter-toolbar">
@@ -5245,23 +5245,23 @@ function renderQuotationsPage() {
         <button class="filter-btn ${quoteFilter === 'converted' ? 'active' : ''}" onclick="setQuoteFilter('converted')">Converted</button>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <input type="text" value="${escapeForHtml(quoteSearch)}" placeholder="Search customer or quote #..." oninput="onQuoteSearch(this.value)" style="height:36px; border:1px solid var(--rule); border-radius:999px; padding:0 14px; font-size:12.5px; outline:none; background:#fff;">
+        <input type="text" value="${escapeForHtml(quoteSearch)}" placeholder="Search customer or proposal #..." oninput="onQuoteSearch(this.value)" style="height:36px; border:1px solid var(--rule); border-radius:999px; padding:0 14px; font-size:12.5px; outline:none; background:#fff;">
         <button type="button" class="btn btn-quiet" onclick="exportQuotationsCsv()">${ICON.download} CSV</button>
-        <button type="button" class="btn btn-primary" onclick="openQuotationModal()">+ New Quotation</button>
+        <button type="button" class="btn btn-primary" onclick="openQuotationModal()">+ New Proposal</button>
       </div>
     </div>
 
     <div class="statement-sheet">
       <div class="statement-header" style="background:linear-gradient(120deg, #4F46E5 0%, #7C3AED 100%);">
-        <h3>${ICON.doc} Customer Quotations &mdash; ${escapeForHtml(FIRM_NAME)}</h3>
-        <span style="font-size:11px; opacity:0.92;">${filtered.length} of ${allQuotes.length} Quotation(s)</span>
+        <h3>${ICON.doc} Customer Proposals &mdash; ${escapeForHtml(FIRM_NAME)}</h3>
+        <span style="font-size:11px; opacity:0.92;">${filtered.length} of ${allQuotes.length} Proposal(s)</span>
       </div>
       <div class="statement-body">
         <div class="table-responsive">
           <table class="stmt-table">
             <thead>
               <tr>
-                <th>Quote # &amp; Date</th>
+                <th>Proposal # &amp; Date</th>
                 <th>Customer &amp; Subject</th>
                 <th>Status</th>
                 <th class="text-right">Estimate (&#8377;)</th>
@@ -5294,7 +5294,7 @@ function renderQuotationsPage() {
                     </td>
                   </tr>
                 `;
-              }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:24px;">No quotations yet. Click <strong>+ New Quotation</strong> to create your first branded estimate for ${escapeForHtml(FIRM_NAME)}.</td></tr>`}
+              }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:24px;">No proposals yet. Click <strong>+ New Proposal</strong> to create your first branded proposal for ${escapeForHtml(FIRM_NAME)}.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -6082,7 +6082,7 @@ function updateDynamicGreeting() {
 function bootDashboard() {
   try {
     const urlParams = new URLSearchParams(location.search);
-    if (urlParams.get('view') === 'quote' && urlParams.get('q')) {
+    if ((urlParams.get('view') === 'proposal' || urlParams.get('view') === 'quote') && urlParams.get('q')) {
       renderPublicQuotationView(urlParams.get('q'));
       return;
     }
@@ -6143,7 +6143,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('DOMContentLoaded', bootDashboard);
 document.addEventListener('visibilitychange', () => {
   const _pubView = new URLSearchParams(location.search).get('view');
-  if (document.visibilityState === 'visible' && _pubView !== 'quote' && _pubView !== 'statement') {
+  if (document.visibilityState === 'visible' && _pubView !== 'proposal' && _pubView !== 'quote' && _pubView !== 'statement') {
     syncCloudFinLedger();
     pullFromCalendar();
   }
