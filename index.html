@@ -993,6 +993,83 @@
   @media (max-width: 600px) {
     .q-form-grid { grid-template-columns: 1fr; }
   }
+
+  /* ===== Public Client Quotation View (Save PDF / Print) ===== */
+  .public-quote-wrap {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 8px 4px 28px;
+  }
+  .public-quote-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);
+    color: #FFFFFF;
+    padding: 12px 16px;
+    border-radius: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 10px 26px rgba(79, 70, 229, 0.25);
+  }
+  .public-quote-sheet {
+    background: #FFFFFF;
+    border: 1px solid #E2E5F3;
+    border-radius: 18px;
+    padding: 28px 32px;
+    color: #1E1B4B;
+    box-shadow: 0 14px 36px rgba(30, 27, 75, 0.10);
+  }
+  .public-quote-sheet .doc-head {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+    padding-bottom: 16px; border-bottom: 2.5px solid #5B54D6; margin-bottom: 18px; flex-wrap: wrap;
+  }
+  .public-quote-sheet .firm { font-size: 24px; font-weight: 800; color: #5B54D6; letter-spacing: -0.02em; line-height: 1.1; }
+  .public-quote-sheet .consultant { font-size: 14.5px; font-weight: 700; color: #1E1B4B; margin-top: 4px; }
+  .public-quote-sheet .sub { font-size: 12px; color: #6B7280; margin-top: 2px; }
+  .public-quote-sheet .badge {
+    display: inline-block; background: #5B54D6; color: #FFFFFF; font-size: 11px; font-weight: 800;
+    letter-spacing: 0.1em; text-transform: uppercase; padding: 5px 14px; border-radius: 999px;
+  }
+  .public-quote-sheet .meta { text-align: right; font-size: 12.5px; line-height: 1.6; }
+  .public-quote-sheet .info-grid {
+    display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-bottom: 18px;
+    background: #F8F9FE; border: 1px solid #ECEEF8; border-radius: 12px; padding: 14px 16px; font-size: 13px;
+  }
+  .public-quote-sheet .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #6B7280; margin-bottom: 4px; }
+  .public-quote-sheet table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+  .public-quote-sheet th {
+    background: #EEF0FF; color: #312E81; font-size: 11px; font-weight: 700; text-transform: uppercase;
+    padding: 9px 10px; text-align: left; border-bottom: 1.5px solid #C7C4F8;
+  }
+  .public-quote-sheet td { padding: 10px; border-bottom: 1px solid #ECEEF8; vertical-align: top; }
+  .public-quote-sheet .r { text-align: right; font-variant-numeric: tabular-nums; }
+  .public-quote-sheet .totals { width: 300px; max-width: 100%; margin-left: auto; margin-top: 8px; }
+  .public-quote-sheet .totals td { padding: 6px 10px; border-bottom: 1px solid #F1F3FA; }
+  .public-quote-sheet .totals tr.grand td { background: #5B54D6; color: #FFFFFF; font-weight: 800; font-size: 14.5px; border: 0; }
+  .public-quote-sheet .terms {
+    margin-top: 18px; padding: 12px 14px; background: #FAFBFD; border: 1px solid #ECEEF8;
+    border-radius: 10px; font-size: 12px; color: #4B5563; white-space: pre-wrap; line-height: 1.55;
+  }
+  .public-quote-sheet .sig-row {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap;
+    margin-top: 32px; padding-top: 14px; border-top: 1px dashed #D1D5DB;
+  }
+  .public-quote-sheet .sig-box { text-align: right; margin-left: auto; }
+  .public-quote-sheet .sig-firm { font-size: 13px; font-weight: 800; color: #5B54D6; }
+  .public-quote-sheet .sig-name { font-size: 13px; font-weight: 700; color: #1E1B4B; margin-top: 22px; }
+  .public-quote-sheet .sig-role { font-size: 11px; color: #6B7280; }
+  @media (max-width: 640px) {
+    .public-quote-sheet { padding: 18px 14px; }
+    .public-quote-sheet .info-grid { grid-template-columns: 1fr; }
+    .public-quote-sheet .meta { text-align: left; }
+  }
+  @media print {
+    .public-quote-toolbar { display: none !important; }
+    .public-quote-wrap { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+    .public-quote-sheet { border: 0 !important; box-shadow: none !important; padding: 8px 0 !important; }
+  }
 </style>
 </head>
 <body>
@@ -4200,21 +4277,120 @@ function printQuotation(id) {
   openBrandedPrintWindow(`Quotation ${q.quoteNo} - ${q.customerName} - ${FIRM_NAME}`, buildQuotationHtml(q));
 }
 
+const LIVE_DASHBOARD_BASE = 'https://mustansirrmalikworkdashboard.netlify.app/';
+
+function encodeQuotePayload(q) {
+  const compact = {
+    n: q.quoteNo || '',
+    d: q.date || '',
+    v: q.validUntil || '',
+    st: q.status || 'Sent',
+    c: q.customerName || '',
+    p: q.customerPhone || '',
+    a: q.customerAddress || '',
+    s: q.subject || '',
+    i: (q.items || []).map(it => [it.desc || '', Number(it.qty) || 0, Number(it.rate) || 0]),
+    dc: Number(q.discount) || 0,
+    g: Number(q.gstPct) || 0,
+    t: q.terms || ''
+  };
+  const json = JSON.stringify(compact);
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeQuotePayload(encoded) {
+  let b64 = String(encoded || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const obj = JSON.parse(new TextDecoder().decode(bytes));
+  return {
+    quoteNo: obj.n || '',
+    date: obj.d || '',
+    validUntil: obj.v || '',
+    status: obj.st || 'Sent',
+    customerName: obj.c || '',
+    customerPhone: obj.p || '',
+    customerAddress: obj.a || '',
+    subject: obj.s || '',
+    items: Array.isArray(obj.i) ? obj.i.map(r => ({ desc: r[0] || '', qty: Number(r[1]) || 0, rate: Number(r[2]) || 0 })) : [],
+    discount: Number(obj.dc) || 0,
+    gstPct: Number(obj.g) || 0,
+    terms: obj.t || ''
+  };
+}
+
+function getQuotationShareUrl(q) {
+  const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+  const base = isHttp ? (location.origin + location.pathname) : LIVE_DASHBOARD_BASE;
+  return base + '?view=quote&q=' + encodeQuotePayload(q);
+}
+
+function copyTextToClipboard(text, successMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast(successMsg || ('Copied ' + CHK), 'success');
+    }).catch(() => showToast('Copy failed — please select and copy manually', 'warn'));
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast(successMsg || ('Copied ' + CHK), 'success'); } catch (e) {}
+    ta.remove();
+  }
+}
+
+function copyQuotationShareLink(id) {
+  const ledger = getFinLedger();
+  const q = (ledger.quotations || []).find(x => x.id === id);
+  if (!q) return;
+  copyTextToClipboard(getQuotationShareUrl(q), 'Client PDF / Print link copied ' + CHK);
+}
+
+function showPostWhatsAppQuoteLinkModal(q, phoneRaw, shareUrl) {
+  const linkMsg = `${EMO.doc} *Save as PDF / Print Quotation (${q.quoteNo})*\n\nDear *${q.customerName}*,\n\nClick the link below to view, print, or save your official quotation from *${FIRM_NAME}* as a PDF:\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*`;
+  const waOnlyLinkUrl = 'https://api.whatsapp.com/send?' + (phoneRaw ? 'phone=' + phoneRaw + '&' : '') + 'text=' + encodeURIComponent(linkMsg);
+
+  showModal(`Client PDF / Print Link \u2014 ${q.quoteNo}`, `
+    <div style="background:var(--green-soft); border:1px solid var(--green-border); color:#065F46; padding:9px 12px; border-radius:10px; font-size:12px; font-weight:600; margin-bottom:12px;">
+      ${CHK} Quotation opened in WhatsApp with the client PDF/Print link included. You can also copy or resend the direct link below:
+    </div>
+    <label>Direct Client Link (Save as PDF / Print)</label>
+    <input type="text" id="postQuoteShareUrl" value="${escapeForHtml(shareUrl)}" readonly onclick="this.select()">
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+      <button type="button" class="btn btn-primary" style="flex:1;" onclick="copyTextToClipboard(document.getElementById('postQuoteShareUrl').value, 'Client PDF / Print link copied ' + CHK)">Copy PDF / Print Link</button>
+      <button type="button" class="btn btn-quiet" onclick="window.open(document.getElementById('postQuoteShareUrl').value, '_blank')">${ICON.print} Open Client View</button>
+    </div>
+  `, () => {
+    window.open(waOnlyLinkUrl, '_blank');
+  }, 'Send Link on WhatsApp', 'Done');
+}
+
 function sendQuotationWhatsApp(id) {
   const ledger = getFinLedger();
   const q = (ledger.quotations || []).find(x => x.id === id);
   if (!q) return;
   const t = calcQuotationTotals(q);
+  const shareUrl = getQuotationShareUrl(q);
   const itemLines = (q.items || []).map((it, i) => {
     const amt = Math.round((Number(it.qty) || 0) * (Number(it.rate) || 0) * 100) / 100;
     return `${i + 1}. ${it.desc}${Number(it.qty) !== 1 ? ' (x' + it.qty + ')' : ''} \u2014 *${inr(amt)}*`;
   }).join('\n');
 
-  const msg = `${EMO.doc} *QUOTATION \u2014 ${FIRM_NAME}*\n*Quote #:* ${q.quoteNo}\n*Date:* ${q.date}${q.validUntil ? ' | *Valid Until:* ' + q.validUntil : ''}\n\nDear *${q.customerName}*,\n\nPlease find our quotation for *${q.subject || 'Professional Services'}*:\n\n${itemLines}\n${t.discount > 0 ? '\nDiscount: -' + inr(t.discount) : ''}${t.gstPct > 0 ? '\nGST (' + t.gstPct + '%): +' + inr(t.gstAmt) : ''}\n${EMO.money} *Total Estimate: ${inr(t.grandTotal)}*${q.terms ? '\n\n*Terms:*\n' + q.terms : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
+  const msg = `${EMO.doc} *QUOTATION \u2014 ${FIRM_NAME}*\n*Quote #:* ${q.quoteNo}\n*Date:* ${q.date}${q.validUntil ? ' | *Valid Until:* ' + q.validUntil : ''}\n\nDear *${q.customerName}*,\n\nPlease find our quotation for *${q.subject || 'Professional Services'}*:\n\n${itemLines}\n${t.discount > 0 ? '\nDiscount: -' + inr(t.discount) : ''}${t.gstPct > 0 ? '\nGST (' + t.gstPct + '%): +' + inr(t.gstAmt) : ''}\n${EMO.money} *Total Estimate: ${inr(t.grandTotal)}*${q.terms ? '\n\n*Terms:*\n' + q.terms : ''}\n\n${EMO.point} *View / Save as PDF / Print Quotation:*\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n*${FIRM_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal(`Send Quotation ${q.quoteNo} on WhatsApp`, `
     <label>Customer WhatsApp Number (optional &mdash; leave blank to pick in WhatsApp)</label>
     <input type="tel" id="qWaPhone" value="${escapeForHtml(q.customerPhone || '')}" placeholder="e.g. 9876543210">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+      <span style="font-size:11.5px; color:var(--green); font-weight:700;">${CHK} Client Save-as-PDF / Print link included</span>
+      <button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 9px;" onclick="copyQuotationShareLink('${escapeJsStr(id)}')">Copy PDF Link</button>
+    </div>
     <div class="receipt-preview">${escapeForHtml(msg)}</div>
   `, () => {
     let raw = (document.getElementById('qWaPhone').value || '').replace(/[^0-9]/g, '');
@@ -4226,9 +4402,55 @@ function sendQuotationWhatsApp(id) {
       saveFinLedger(fresh);
       renderQuotationsPage();
     }
-    if (raw.length === 10) raw = '91' + raw;
-    window.open('https://api.whatsapp.com/send?' + (raw ? 'phone=' + raw + '&' : '') + 'text=' + encodeURIComponent(msg), '_blank');
+    const dialPhone = raw.length === 10 ? ('91' + raw) : raw;
+    window.open('https://api.whatsapp.com/send?' + (dialPhone ? 'phone=' + dialPhone + '&' : '') + 'text=' + encodeURIComponent(msg), '_blank');
+    setTimeout(() => showPostWhatsAppQuoteLinkModal(target || q, dialPhone, shareUrl), 120);
   }, 'Open in WhatsApp', 'Close');
+}
+
+function renderPublicQuotationView(encodedParam) {
+  const gate = document.getElementById('authGate');
+  const sidebar = document.getElementById('appSidebar');
+  const shell = document.getElementById('appShell');
+  const main = document.querySelector('.app-main');
+  if (gate) gate.style.display = 'none';
+  if (sidebar) sidebar.style.display = 'none';
+  if (shell) shell.classList.add('public-family-mode');
+  if (!main) return;
+
+  try {
+    const q = decodeQuotePayload(encodedParam);
+    document.title = `Quotation ${q.quoteNo || ''} - ${FIRM_NAME}`;
+    const pageUrl = window.location.href;
+    main.innerHTML = `
+      <div class="public-quote-wrap">
+        <div class="public-quote-toolbar">
+          <div>
+            <div style="font-weight:800; font-size:15px;">${escapeForHtml(FIRM_NAME)} &mdash; Quotation ${escapeForHtml(q.quoteNo)}</div>
+            <div style="font-size:11.5px; opacity:0.9;">Prepared by ${escapeForHtml(CONSULTANT_NAME)} &bull; Click below to Save as PDF or Print</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-quiet" style="background:rgba(255,255,255,0.18); color:#fff; border-color:rgba(255,255,255,0.35);" onclick="copyTextToClipboard('${escapeJsStr(pageUrl)}', 'Quotation link copied ' + CHK)">Copy Link</button>
+            <button type="button" class="btn btn-quiet" style="background:#FFFFFF; color:#4F46E5; border-color:#FFFFFF;" onclick="window.print()">${ICON.print} Save as PDF / Print</button>
+          </div>
+        </div>
+        <div class="public-quote-sheet">
+          ${buildQuotationHtml(q)}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    main.innerHTML = `
+      <div class="public-quote-wrap">
+        <div class="public-quote-sheet" style="text-align:center; padding:36px 20px;">
+          <div class="firm">${escapeForHtml(FIRM_NAME)}</div>
+          <div class="consultant">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <p style="color:var(--red); margin-top:16px; font-weight:600;">This quotation link appears to be incomplete or invalid.</p>
+          <p style="color:var(--muted); font-size:12.5px;">Please ask ${escapeForHtml(CONSULTANT_NAME)} to share the quotation link again.</p>
+        </div>
+      </div>
+    `;
+  }
 }
 
 function previewQuotation(id) {
@@ -4271,6 +4493,7 @@ function previewQuotation(id) {
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:12px;">
         <button type="button" class="btn btn-primary" style="flex:1;" onclick="printQuotation('${idJs}')">${ICON.print} Print / Save PDF</button>
+        <button type="button" class="btn btn-quiet" onclick="copyQuotationShareLink('${idJs}')">Copy Client Link</button>
         <button type="button" class="btn btn-wa" onclick="closeModal(); sendQuotationWhatsApp('${idJs}')">WhatsApp</button>
         ${q.status !== 'Converted' ? `<button type="button" class="btn btn-quiet" onclick="closeModal(); convertQuotationToInvoice('${idJs}')">Convert to Invoice</button>` : ''}
       </div>
@@ -5251,7 +5474,12 @@ function updateDynamicGreeting() {
 
 function bootDashboard() {
   try {
-    const isZiyaratPublic = new URLSearchParams(location.search).get('view') === 'ziyarat';
+    const urlParams = new URLSearchParams(location.search);
+    if (urlParams.get('view') === 'quote' && urlParams.get('q')) {
+      renderPublicQuotationView(urlParams.get('q'));
+      return;
+    }
+    const isZiyaratPublic = urlParams.get('view') === 'ziyarat';
     if (isZiyaratPublic) {
       isFamilyPublicView = true;
       const gate = document.getElementById('authGate');
@@ -5303,7 +5531,7 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('DOMContentLoaded', bootDashboard);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
+  if (document.visibilityState === 'visible' && new URLSearchParams(location.search).get('view') !== 'quote') {
     syncCloudFinLedger();
     pullFromCalendar();
   }
