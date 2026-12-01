@@ -2394,8 +2394,10 @@ async function sendWhatsAppReminder(taskId, balance) {
   const cleanAmt = Math.round(Number(balance) * 100) / 100;
   const clientName = t.linked || t.name;
   const fallbackAutofillUrl = 'https://razorpay.me/@mustansirmalik/' + cleanAmt;
+  const invNo = String(t.invoice || '').split('|')[0].trim();
+  const invLine = invNo ? `\n\n${EMO.doc} *View Invoice (${invNo}):*\n${INVOICE_PAGE_BASE + encodeURIComponent(invNo)}` : '';
 
-  const buildMsg = (payUrl) => `${EMO.receipt} *Fee Reminder \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nA gentle reminder that your fee for *"${clientName}"* is pending.\n\n${EMO.money} *Amount Due:* ${RS}${cleanAmt}\n\n${EMO.point} *Pay securely here (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
+  const buildMsg = (payUrl) => `${EMO.receipt} *Fee Reminder \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nA gentle reminder that your fee for *"${clientName}"* is pending.\n\n${EMO.money} *Amount Due:* ${RS}${cleanAmt}${invLine}\n\n${EMO.point} *Pay securely here (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal('WhatsApp Payment Reminder \u2014 ' + clientName, `
     <label>Client WhatsApp Number (optional &mdash; leave blank to pick in WhatsApp)</label>
@@ -2653,7 +2655,7 @@ function openInvoicePreviewModal(taskId, hostedUrl) {
   const invNo = String(t.invoice || '').split('|')[0].trim();
   const idJs = escapeJsStr(taskId);
   const webLink = hostedUrl || (INVOICE_PAGE_BASE + encodeURIComponent(invNo));
-  const waMsg = `${EMO.doc} *Invoice ${invNo} \u2014 ${FIRM_NAME}*\n\nDear *${t.linked || t.name}*,\n\nPlease find your invoice details for *"${t.name}"*:\n\n\u2022 *Total Billed:* ${inr(t.payable || 0)}\n\u2022 *Received:* ${inr(t.received || 0)}\n${EMO.money} *Balance Due:* ${inr(bal)}${bal > 0 ? '\n\n' + EMO.point + ' *Pay securely here:*\nhttps://razorpay.me/@mustansirmalik/' + moneyText(bal) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
+  const waMsg = `${EMO.doc} *Invoice ${invNo} \u2014 ${FIRM_NAME}*\n\nDear *${t.linked || t.name}*,\n\nPlease find your invoice details for *"${t.name}"*:\n\n\u2022 *Total Billed:* ${inr(t.payable || 0)}\n\u2022 *Received:* ${inr(t.received || 0)}\n${EMO.money} *Balance Due:* ${inr(bal)}\n\n${EMO.doc} *View / Save PDF / Print Invoice:*\n${webLink}${bal > 0 ? '\n\n' + EMO.point + ' *Pay securely here:*\nhttps://razorpay.me/@mustansirmalik/' + moneyText(bal) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal(`Invoice ${invNo} \u2014 ${FIRM_NAME}`, `
     <div class="doc-paper">
@@ -2676,15 +2678,24 @@ function openInvoicePreviewModal(taskId, hostedUrl) {
         <div><div style="color:var(--muted); font-size:10.5px;">Received</div><strong class="stmt-mono" style="color:var(--green);">${inr(t.received || 0)}</strong></div>
         <div><div style="color:var(--muted); font-size:10.5px;">Balance</div><strong class="stmt-mono" style="color:${bal > 0 ? 'var(--red)' : 'var(--green)'};">${bal > 0 ? inr(bal) : 'Settled'}</strong></div>
       </div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:12px;">
+      <div style="margin-top:10px;">
+        <label>Client WhatsApp Number (optional)</label>
+        <input type="tel" id="invWaPhone" value="${escapeForHtml(t.phone || '')}" placeholder="e.g. 9876543210">
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
         <button type="button" class="btn btn-primary" style="flex:1;" onclick="printInvoice('${idJs}')">${ICON.print} Print / Save PDF</button>
         ${(Number(t.received) || 0) > 0 ? `<button type="button" class="btn btn-quiet" onclick="printReceipt('${idJs}')">${ICON.doc} Print Receipt</button>` : ''}
+        <button type="button" class="btn btn-quiet" onclick="copyTextToClipboard('${escapeJsStr(webLink)}', 'Invoice link copied ' + CHK)">Copy Link</button>
         <button type="button" class="btn btn-quiet" onclick="window.open('${escapeJsStr(webLink)}','_blank')">Web Link</button>
       </div>
     </div>
   `, () => {
-    let p = (t.phone || '').replace(/[^0-9]/g, '');
-    if (p.length === 10) p = '91' + p;
+    let raw = (document.getElementById('invWaPhone')?.value || t.phone || '').replace(/[^0-9]/g, '');
+    if (raw && raw !== t.phone) {
+      t.phone = raw;
+      saveTasks();
+    }
+    const p = raw.length === 10 ? ('91' + raw) : raw;
     window.open('https://api.whatsapp.com/send?' + (p ? 'phone=' + p + '&' : '') + 'text=' + encodeURIComponent(waMsg), '_blank');
   }, 'Send on WhatsApp', 'Close', true);
 }
