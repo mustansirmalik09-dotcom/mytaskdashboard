@@ -1760,6 +1760,12 @@ function normalizeFinLedger(obj) {
   }).filter(Boolean);
   if (!Array.isArray(out.journalEntries)) out.journalEntries = [];
   if (!Array.isArray(out.quotations)) out.quotations = [];
+  out.quotations = out.quotations.map(q => {
+    if (q && typeof q === 'object' && typeof q.terms === 'string' && /quotation/i.test(q.terms)) {
+      q.terms = q.terms.replace(/Quotation/g, 'Proposal').replace(/quotation/g, 'proposal');
+    }
+    return q;
+  });
   if (!Array.isArray(out.deletedIds)) out.deletedIds = [];
   // One-time cleanup: tp_1 duplicated kz_adv_1 (Rs 3,000 tour operator advance)
   if (!out.deletedIds.includes('tp_1')) out.deletedIds.push('tp_1');
@@ -4954,7 +4960,7 @@ function decodeQuotePayload(encoded) {
     items: Array.isArray(obj.i) ? obj.i.map(r => ({ desc: r[0] || '', qty: Number(r[1]) || 0, rate: Number(r[2]) || 0 })) : [],
     discount: Number(obj.dc) || 0,
     gstPct: Number(obj.g) || 0,
-    terms: obj.t || ''
+    terms: String(obj.t || '').replace(/Quotation/g, 'Proposal').replace(/quotation/g, 'proposal')
   };
 }
 
