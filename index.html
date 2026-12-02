@@ -1328,6 +1328,93 @@ const CHK = '\u2713';
 const FIRM_NAME = 'Mustannsirr Mallik';
 const CONSULTANT_NAME = 'Mustannsirr Mallik';
 const FIRM_TAGLINE = 'Tax & Accounts Consultant \u2022 Indore';
+const UPI_ID_KEY = 'mm_upi_id_v1';
+const DEFAULT_UPI_ID = 's8124203048@slc';
+
+function getUpiId() {
+  try {
+    const saved = (localStorage.getItem(UPI_ID_KEY) || '').trim();
+    if (saved) return saved;
+  } catch (e) {}
+  return DEFAULT_UPI_ID;
+}
+
+function buildRawUpiUri(amount, note, upiIdOverride) {
+  const pa = (upiIdOverride || getUpiId() || DEFAULT_UPI_ID).trim();
+  const cleanAmt = Math.round((Number(amount) || 0) * 100) / 100;
+  const params = new URLSearchParams({
+    pa,
+    pn: CONSULTANT_NAME,
+    cu: 'INR'
+  });
+  if (cleanAmt > 0) params.set('am', cleanAmt.toFixed(2));
+  if (note) params.set('tn', String(note).slice(0, 60));
+  return 'upi://pay?' + params.toString();
+}
+
+function getUpiPayPageUrl(amount, note) {
+  const cleanAmt = Math.round((Number(amount) || 0) * 100) / 100;
+  const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+  const base = isHttp ? (location.origin + location.pathname) : LIVE_DASHBOARD_BASE;
+  const params = new URLSearchParams({
+    view: 'pay',
+    am: String(cleanAmt),
+    pa: getUpiId()
+  });
+  if (note) params.set('tn', String(note).slice(0, 60));
+  return base + '?' + params.toString();
+}
+
+function renderPublicUpiPayView(urlParams) {
+  const gate = document.getElementById('authGate');
+  const sidebar = document.getElementById('appSidebar');
+  const shell = document.getElementById('appShell');
+  const main = document.querySelector('.app-main');
+  if (gate) gate.style.display = 'none';
+  if (sidebar) sidebar.style.display = 'none';
+  if (shell) shell.classList.add('public-family-mode');
+  if (!main) return;
+
+  const amt = Math.round((parseFloat(urlParams.get('am')) || 0) * 100) / 100;
+  const pa = (urlParams.get('pa') || getUpiId() || DEFAULT_UPI_ID).trim();
+  const tn = (urlParams.get('tn') || 'Professional Fee').trim();
+  const upiUri = buildRawUpiUri(amt, tn, pa);
+  const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=' + encodeURIComponent(upiUri);
+  document.title = `Pay ${amt > 0 ? inr(amt) : ''} - ${CONSULTANT_NAME}`;
+
+  main.innerHTML = `
+    <div class="public-quote-wrap" style="max-width:480px;">
+      <div class="public-quote-sheet" style="text-align:center; padding:26px 22px;">
+        <div class="brand-crest" style="margin:0 auto 10px; width:46px; height:46px; font-size:16px;">MM</div>
+        <div class="firm" style="font-size:21px;">${escapeForHtml(CONSULTANT_NAME)}</div>
+        <div class="sub">${escapeForHtml(FIRM_TAGLINE)}</div>
+        <div style="margin:16px 0 6px; padding:14px; background:#F8F9FE; border:1px solid #ECEEF8; border-radius:14px;">
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:#6B7280;">Amount Payable</div>
+          <div style="font-size:30px; font-weight:800; color:#059669; margin:4px 0; font-variant-numeric:tabular-nums;">${amt > 0 ? inr(amt) : 'Enter in UPI App'}</div>
+          ${tn ? `<div style="font-size:12.5px; color:#4B5563; font-weight:600;">${escapeForHtml(tn)}</div>` : ''}
+        </div>
+
+        <a href="${escapeForHtml(upiUri)}" class="pay-now-btn" style="width:100%; padding:12px 18px; font-size:14.5px; margin-top:10px;">
+          Pay ${amt > 0 ? inr(amt) : 'Now'} via UPI App
+        </a>
+        <div style="font-size:11px; color:#6B7280; margin-top:6px;">Works with Google Pay, PhonePe, Paytm, slice, BHIM &amp; all UPI apps</div>
+
+        <div style="margin:18px auto 10px; padding:14px; background:#FFFFFF; border:1px solid #E2E5F3; border-radius:14px; display:inline-block;">
+          <img src="${escapeForHtml(qrUrl)}" alt="UPI Payment QR Code" width="210" height="210" style="display:block; border-radius:8px;">
+          <div style="font-size:11px; color:#6B7280; margin-top:8px; font-weight:600;">Scan with any UPI app (Amount pre-filled)</div>
+        </div>
+
+        <div style="margin-top:10px; padding:10px 12px; background:#F8F9FE; border:1px solid #ECEEF8; border-radius:12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <div style="text-align:left;">
+            <div style="font-size:10px; font-weight:700; text-transform:uppercase; color:#6B7280;">UPI ID</div>
+            <div style="font-family:var(--mono); font-size:13px; font-weight:700; color:#1E1B4B;">${escapeForHtml(pa)}</div>
+          </div>
+          <button type="button" class="btn btn-quiet" style="height:30px; font-size:11.5px;" onclick="copyTextToClipboard('${escapeJsStr(pa)}', 'UPI ID copied ' + CHK)">Copy UPI ID</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
 let quoteFilter = 'all';
 let quoteSearch = '';
 
@@ -2529,16 +2616,10 @@ const EMO = {
   mosque: String.fromCodePoint(0x1F54C)
 };
 
-function copyPayLink(amount) {
+function copyPayLink(amount, note) {
   const cleanAmt = Math.round((Number(amount) || 0) * 100) / 100;
-  const url = 'https://razorpay.me/@mustansirmalik/' + cleanAmt;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(url).then(() => {
-      showToast('Copied Razorpay link for ' + inr(cleanAmt) + ' ' + CHK, 'success');
-    }).catch(() => showToast(url));
-  } else {
-    showToast(url);
-  }
+  const url = getUpiPayPageUrl(cleanAmt, note || 'Professional Fee');
+  copyTextToClipboard(url, 'Copied UPI payment link for ' + inr(cleanAmt) + ' ' + CHK);
 }
 
 async function sendWhatsAppReminder(taskId, balance) {
@@ -2546,17 +2627,17 @@ async function sendWhatsAppReminder(taskId, balance) {
   if (!t) return;
   const cleanAmt = Math.round(Number(balance) * 100) / 100;
   const clientName = t.linked || t.name;
-  const fallbackAutofillUrl = 'https://razorpay.me/@mustansirmalik/' + cleanAmt;
+  const upiPayUrl = getUpiPayPageUrl(cleanAmt, 'Fee - ' + clientName);
   const invNo = String(t.invoice || '').split('|')[0].trim();
   const invLine = invNo ? `\n\n${EMO.doc} *View Invoice (${invNo}):*\n${INVOICE_PAGE_BASE + encodeURIComponent(invNo)}` : '';
 
-  const buildMsg = (payUrl) => `${EMO.receipt} *Fee Reminder \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nA gentle reminder that your fee for *"${clientName}"* is pending.\n\n${EMO.money} *Amount Due:* ${RS}${cleanAmt}${invLine}\n\n${EMO.point} *Pay securely here (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
+  const buildMsg = (payUrl) => `${EMO.receipt} *Fee Reminder \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nA gentle reminder that your fee for *"${clientName}"* is pending.\n\n${EMO.money} *Amount Due:* ${RS}${cleanAmt}${invLine}\n\n${EMO.point} *Pay via UPI (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n*UPI ID:* ${getUpiId()}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal('WhatsApp Payment Reminder \u2014 ' + clientName, `
     <label>Client WhatsApp Number (optional &mdash; leave blank to pick in WhatsApp)</label>
     <input type="tel" id="remPhoneInput" value="${escapeForHtml(t.phone || '')}" placeholder="e.g. 9876543210">
-    <div id="remLinkStatus" class="hint" style="color:var(--green); font-weight:600;">${CHK} Autofilled payment link ready for &#8377;${cleanAmt}</div>
-    <div class="receipt-preview" id="remPreviewBox">${escapeForHtml(buildMsg(fallbackAutofillUrl))}</div>
+    <div id="remLinkStatus" class="hint" style="color:var(--green); font-weight:600;">${CHK} Direct UPI payment link ready for &#8377;${cleanAmt} (${escapeForHtml(getUpiId())})</div>
+    <div class="receipt-preview" id="remPreviewBox">${escapeForHtml(buildMsg(upiPayUrl))}</div>
   `, () => {
     let rawPhone = (document.getElementById('remPhoneInput').value || '').replace(/[^0-9]/g, '');
     if (rawPhone) {
@@ -2568,23 +2649,12 @@ async function sendWhatsAppReminder(taskId, balance) {
     const waUrl = 'https://api.whatsapp.com/send?' + (rawPhone ? 'phone=' + rawPhone + '&' : '') + 'text=' + encodeURIComponent(finalMsg);
     window.open(waUrl, '_blank');
   }, 'Open in WhatsApp', 'Close');
-
-  try {
-    const res = await fetch(getWebhook() + '?' + new URLSearchParams({ action: 'razorpaylink', amount: cleanAmt, client: clientName, id: taskId }).toString());
-    const data = await res.json();
-    if (data && data.status === 'ok' && data.shortUrl) {
-      const box = document.getElementById('remPreviewBox');
-      const st = document.getElementById('remLinkStatus');
-      if (box) box.textContent = buildMsg(data.shortUrl);
-      if (st) st.textContent = CHK + ' Dedicated Razorpay link generated for ' + RS + cleanAmt;
-    }
-  } catch (e) {}
 }
 
 function sendCustomLoanReminder(partyName, phone, balance) {
   const cleanAmt = Math.round(Number(balance) * 100) / 100;
-  const payUrl = 'https://razorpay.me/@mustansirmalik/' + cleanAmt;
-  const msg = `${EMO.receipt} *Loan / Advance Repayment Reminder*\n\nDear *${partyName}*,\n\nA gentle reminder regarding your pending advance balance of *${RS}${cleanAmt}*.\n\n${EMO.point} *Pay securely here (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n\nWarm regards,\n*Mustannsirr Mallik*`;
+  const payUrl = getUpiPayPageUrl(cleanAmt, 'Advance - ' + partyName);
+  const msg = `${EMO.receipt} *Loan / Advance Repayment Reminder*\n\nDear *${partyName}*,\n\nA gentle reminder regarding your pending advance balance of *${RS}${cleanAmt}*.\n\n${EMO.point} *Pay via UPI (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n*UPI ID:* ${getUpiId()}\n\nWarm regards,\n*Mustannsirr Mallik*`;
   showModal('WhatsApp Reminder \u2014 ' + partyName, `
     <label>WhatsApp Number</label>
     <input type="tel" id="loanRemPhone" value="${escapeForHtml(phone || '')}" placeholder="e.g. 9876543210">
@@ -2745,7 +2815,7 @@ function buildInvoiceHtml(t) {
   const bal = Math.max(0, netPayable - received);
   const invNo = String(t.invoice || 'DRAFT').split('|')[0].trim();
   const dateStr = (t.dueDate ? new Date(t.dueDate) : new Date()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const payUrl = 'https://razorpay.me/@mustansirmalik/' + moneyText(bal);
+  const payUrl = getUpiPayPageUrl(bal, 'Invoice ' + invNo);
   return `
     <div class="doc-head">
       <div>
@@ -2813,7 +2883,7 @@ function openInvoicePreviewModal(taskId, hostedUrl) {
   const invNo = String(t.invoice || '').split('|')[0].trim();
   const idJs = escapeJsStr(taskId);
   const webLink = hostedUrl || (INVOICE_PAGE_BASE + encodeURIComponent(invNo));
-  const waMsg = `${EMO.doc} *Invoice ${invNo} \u2014 ${FIRM_NAME}*\n\nDear *${t.linked || t.name}*,\n\nPlease find your invoice details for *"${t.name}"*:\n\n\u2022 *Total Billed:* ${inr(t.payable || 0)}\n\u2022 *Received:* ${inr(t.received || 0)}\n${EMO.money} *Balance Due:* ${inr(bal)}\n\n${EMO.doc} *View / Save PDF / Print Invoice:*\n${webLink}${bal > 0 ? '\n\n' + EMO.point + ' *Pay securely here:*\nhttps://razorpay.me/@mustansirmalik/' + moneyText(bal) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
+  const waMsg = `${EMO.doc} *Invoice ${invNo} \u2014 ${FIRM_NAME}*\n\nDear *${t.linked || t.name}*,\n\nPlease find your invoice details for *"${t.name}"*:\n\n\u2022 *Total Billed:* ${inr(t.payable || 0)}\n\u2022 *Received:* ${inr(t.received || 0)}\n${EMO.money} *Balance Due:* ${inr(bal)}\n\n${EMO.doc} *View / Save PDF / Print Invoice:*\n${webLink}${bal > 0 ? '\n\n' + EMO.point + ' *Pay securely here:*\n' + getUpiPayPageUrl(bal, 'Invoice ' + invNo) + '\n*UPI ID:* ' + getUpiId() : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal(`Invoice ${invNo} \u2014 ${FIRM_NAME}`, `
     <div class="doc-paper">
@@ -2866,7 +2936,7 @@ async function generateOrOpenInvoice(taskId) {
     return;
   }
   const bal = Math.max(0, (t.payable || 0) - (t.received || 0) - (t.discount || 0));
-  const payUrl = 'https://razorpay.me/@mustansirmalik/' + bal;
+  const payUrl = getUpiPayPageUrl(bal, 'Invoice - ' + (t.linked || t.name));
   try {
     const res = await fetch(getWebhook() + '?' + new URLSearchParams({
       action: 'getinvoice', id: t.id, client: t.linked || t.name,
@@ -3595,7 +3665,7 @@ function buildPartyStatementHtml(st) {
   const netAbs = Math.abs(st.closingSigned);
   const statusText = st.closingSigned > 0 ? `Receivable from ${st.name}` : (st.closingSigned < 0 ? `Payable to ${st.name}` : 'Account Settled (Nil)');
   const statusColor = st.closingSigned > 0 ? '#BE185D' : (st.closingSigned < 0 ? '#B45309' : '#059669');
-  const payUrl = st.closingSigned > 0 ? ('https://razorpay.me/@mustansirmalik/' + moneyText(netAbs)) : '';
+  const payUrl = st.closingSigned > 0 ? getUpiPayPageUrl(netAbs, 'Account - ' + st.name) : '';
 
   return `
     <div class="doc-head">
@@ -3684,7 +3754,7 @@ function openPartyStatementModal(id, isBuiltIn) {
   const shareUrl = getStatementShareUrl(st);
   const netAbs = Math.abs(st.closingSigned);
   const statusTxt = st.closingSigned > 0 ? `Receivable: ${inr(netAbs)}` : (st.closingSigned < 0 ? `Payable: ${inr(netAbs)}` : 'Settled (Nil)');
-  const payLine = st.closingSigned > 0 ? `\n\n${EMO.point} *Pay Now (${inr(netAbs)}):*\nhttps://razorpay.me/@mustansirmalik/${moneyText(netAbs)}` : '';
+  const payLine = st.closingSigned > 0 ? `\n\n${EMO.point} *Pay via UPI (${inr(netAbs)}):*\n${getUpiPayPageUrl(netAbs, 'Account - ' + st.name)}\n*UPI ID:* ${getUpiId()}` : '';
   const waMsg = `${EMO.doc} *Account Ledger Statement \u2014 ${FIRM_NAME}*\n*Party:* ${st.name}\n*As of:* ${st.asOf}\n\n\u2022 *Total Given (Dr):* ${inr(st.totalGave)}\n\u2022 *Total Taken / Recd (Cr):* ${inr(st.totalTook)}\n${EMO.money} *Net Closing Balance:* *${statusTxt}*${payLine}\n\n${EMO.point} *View Full Ledger / Save as PDF / Print:*\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal(`Ledger Statement \u2014 ${st.name}`, `
@@ -3748,7 +3818,7 @@ function renderPublicStatementView(encodedParam) {
     document.title = `Ledger Statement - ${st.name} - ${FIRM_NAME}`;
     const pageUrl = window.location.href;
     const netAbs = Math.abs(Number(st.closingSigned) || 0);
-    const payUrl = (Number(st.closingSigned) || 0) > 0 ? ('https://razorpay.me/@mustansirmalik/' + moneyText(netAbs)) : '';
+    const payUrl = (Number(st.closingSigned) || 0) > 0 ? getUpiPayPageUrl(netAbs, 'Account - ' + st.name) : '';
     main.innerHTML = `
       <div class="public-quote-wrap">
         <div class="public-quote-toolbar">
@@ -3893,7 +3963,7 @@ function openClientStatementModal(clientName) {
   const shareUrl = getStatementShareUrl(st);
   const netAbs = Math.abs(st.closingSigned);
   const statusTxt = st.closingSigned > 0 ? `Balance Due: ${inr(netAbs)}` : (st.closingSigned < 0 ? `Advance Credit: ${inr(netAbs)}` : 'Settled (Nil)');
-  const payLinkLine = st.closingSigned > 0 ? `\n\n${EMO.point} *Pay Due Balance (${inr(netAbs)}):*\nhttps://razorpay.me/@mustansirmalik/${moneyText(netAbs)}` : '';
+  const payLinkLine = st.closingSigned > 0 ? `\n\n${EMO.point} *Pay Due Balance via UPI (${inr(netAbs)}):*\n${getUpiPayPageUrl(netAbs, 'Fee Balance - ' + st.name)}\n*UPI ID:* ${getUpiId()}` : '';
   const waMsg = `${EMO.doc} *Client Account Statement \u2014 ${CONSULTANT_NAME}*\n*Client:* ${st.name}\n*As of:* ${st.asOf}\n\n\u2022 *Total Billed (Dr):* ${inr(st.totalGave)}\n\u2022 *Total Received / Adj (Cr):* ${inr(st.totalTook)}\n${EMO.money} *Net Balance:* *${statusTxt}*${payLinkLine}\n\n${EMO.point} *View Full Ledger / Save as PDF / Print:*\n${shareUrl}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal(`Client Statement \u2014 ${st.name}`, `
@@ -4282,13 +4352,17 @@ function openSettingsBackupModal() {
     <label>Restore From JSON Backup</label>
     <input type="file" accept=".json" onchange="importBackupJson(this)" style="padding:7px; height:auto;">
     <hr style="border:0; border-top:1px solid var(--rule); margin:12px 0;">
+    <label>UPI ID (for Payment Links &amp; QR Codes)</label>
+    <input type="text" id="setUpiId" value="${escapeForHtml(getUpiId())}" placeholder="e.g. s8124203048@slc">
     <label>Dashboard Lock Password (${hasPass ? 'Currently Set ' + CHK : 'Not Set'})</label>
     <input type="password" id="setDashPass" placeholder="${hasPass ? 'Enter new password (leave blank to keep)' : 'Set a workspace password'}">
     <label>Webhook URL (Google Apps Script)</label>
     <input type="text" id="setWebhookUrl" value="${escapeForHtml(getWebhook())}">
   `, () => {
+    const newUpi = (document.getElementById('setUpiId')?.value || '').trim();
     const newPass = document.getElementById('setDashPass').value;
     const newHook = document.getElementById('setWebhookUrl').value.trim();
+    if (newUpi) localStorage.setItem(UPI_ID_KEY, newUpi);
     if (newPass) {
       localStorage.setItem('dashboardPassword', newPass);
     }
@@ -6284,6 +6358,10 @@ function bootDashboard() {
       renderPublicStatementView(urlParams.get('s'));
       return;
     }
+    if (urlParams.get('view') === 'pay') {
+      renderPublicUpiPayView(urlParams);
+      return;
+    }
     const isZiyaratPublic = urlParams.get('view') === 'ziyarat';
     if (isZiyaratPublic) {
       isFamilyPublicView = true;
@@ -6337,7 +6415,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('DOMContentLoaded', bootDashboard);
 document.addEventListener('visibilitychange', () => {
   const _pubView = new URLSearchParams(location.search).get('view');
-  if (document.visibilityState === 'visible' && _pubView !== 'proposal' && _pubView !== 'quote' && _pubView !== 'statement') {
+  if (document.visibilityState === 'visible' && _pubView !== 'proposal' && _pubView !== 'quote' && _pubView !== 'statement' && _pubView !== 'pay') {
     syncCloudFinLedger();
     pullFromCalendar();
   }
