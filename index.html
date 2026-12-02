@@ -2629,7 +2629,7 @@ async function sendWhatsAppReminder(taskId, balance) {
   const clientName = t.linked || t.name;
   const upiPayUrl = getUpiPayPageUrl(cleanAmt, 'Fee - ' + clientName);
   const invNo = String(t.invoice || '').split('|')[0].trim();
-  const invLine = invNo ? `\n\n${EMO.doc} *View Invoice (${invNo}):*\n${INVOICE_PAGE_BASE + encodeURIComponent(invNo)}` : '';
+  const invLine = invNo ? `\n\n${EMO.doc} *View Invoice (${invNo}):*\n${getInvoiceShareUrl(t)}` : '';
 
   const buildMsg = (payUrl) => `${EMO.receipt} *Fee Reminder \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nA gentle reminder that your fee for *"${clientName}"* is pending.\n\n${EMO.money} *Amount Due:* ${RS}${cleanAmt}${invLine}\n\n${EMO.point} *Pay via UPI (Amount ${RS}${cleanAmt} pre-filled):*\n${payUrl}\n*UPI ID:* ${getUpiId()}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
@@ -2793,7 +2793,7 @@ function offerReceipt(taskId) {
   const bal = Math.max(0, (t.payable || 0) - (t.received || 0) - (t.discount || 0));
   const invNo = String(t.invoice || '').split('|')[0].trim();
   const idJs = escapeJsStr(taskId);
-  const msg = `${EMO.receipt} *Payment Receipt \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nWe have received *${RS}${moneyText(t.received)}* for *"${t.linked || t.name}"*.\n${EMO.money} *Balance Due:* ${RS}${moneyText(bal)}${invNo ? '\n' + EMO.doc + ' *Invoice:* ' + INVOICE_PAGE_BASE + encodeURIComponent(invNo) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
+  const msg = `${EMO.receipt} *Payment Receipt \u2014 ${FIRM_NAME}*\n\nDear Sir/Madam,\n\nWe have received *${RS}${moneyText(t.received)}* for *"${t.linked || t.name}"*.\n${EMO.money} *Balance Due:* ${RS}${moneyText(bal)}${invNo ? '\n' + EMO.doc + ' *Invoice:* ' + getInvoiceShareUrl(t) : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
   showModal('Payment Receipt \u2014 ' + FIRM_NAME, `
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
       <span style="font-size:12px; font-weight:700; color:var(--accent);">${escapeForHtml(CONSULTANT_NAME)} &bull; Tax &amp; Accounts</span>
@@ -2807,6 +2807,53 @@ function offerReceipt(taskId) {
   }, 'Open in WhatsApp', 'Close');
 }
 
+function encodeInvoicePayload(t) {
+  const invNo = String(t.invoice || 'DRAFT').split('|')[0].trim();
+  const compact = {
+    no: invNo,
+    c: t.linked || t.name || '',
+    s: t.name || '',
+    r: t.remark || '',
+    p: t.phone || '',
+    d: t.dueDate || new Date().toISOString(),
+    py: Number(t.payable) || 0,
+    dc: Number(t.discount) || 0,
+    rc: Number(t.received) || 0,
+    pa: getUpiId()
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(compact));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeInvoicePayload(encoded) {
+  let b64 = String(encoded || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const obj = JSON.parse(new TextDecoder().decode(bytes));
+  return {
+    invoice: obj.no || 'DRAFT',
+    linked: obj.c || '',
+    name: obj.s || obj.c || 'Professional Service',
+    remark: obj.r || '',
+    phone: obj.p || '',
+    dueDate: obj.d || '',
+    payable: Number(obj.py) || 0,
+    discount: Number(obj.dc) || 0,
+    received: Number(obj.rc) || 0,
+    upiId: obj.pa || DEFAULT_UPI_ID
+  };
+}
+
+function getInvoiceShareUrl(t) {
+  const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+  const base = isHttp ? (location.origin + location.pathname) : LIVE_DASHBOARD_BASE;
+  return base + '?view=invoice&i=' + encodeInvoicePayload(t);
+}
+
 function buildInvoiceHtml(t) {
   const payable = Number(t.payable) || 0;
   const discount = Number(t.discount) || 0;
@@ -2815,7 +2862,9 @@ function buildInvoiceHtml(t) {
   const bal = Math.max(0, netPayable - received);
   const invNo = String(t.invoice || 'DRAFT').split('|')[0].trim();
   const dateStr = (t.dueDate ? new Date(t.dueDate) : new Date()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const payUrl = getUpiPayPageUrl(bal, 'Invoice ' + invNo);
+  const serviceDesc = String(t.name || 'Professional Service').trim();
+  const clientDisplay = String(t.linked || t.name || 'Client').trim();
+  const payUrl = bal > 0 ? getUpiPayPageUrl(bal, serviceDesc + ' (' + invNo + ')') : '';
   return `
     <div class="doc-head">
       <div>
@@ -2832,25 +2881,27 @@ function buildInvoiceHtml(t) {
     <div class="info-grid">
       <div>
         <div class="lbl">Billed To</div>
-        <div style="font-weight:700; font-size:15px;">${escapeForHtml(t.linked || t.name)}</div>
+        <div style="font-weight:700; font-size:15px;">${escapeForHtml(clientDisplay)}</div>
         ${t.phone ? `<div class="sub">Phone: ${escapeForHtml(t.phone)}</div>` : ''}
       </div>
       <div>
         <div class="lbl">Amount Due</div>
         <div style="font-size:18px; font-weight:800; color:${bal > 0 ? '#E11D48' : '#059669'};">${bal > 0 ? inr(bal) : 'Settled'}</div>
-        ${bal > 0 ? `<div class="sub">Online Pay: ${escapeForHtml(payUrl)}</div>` : ''}
+        ${payUrl ? `<a href="${escapeForHtml(payUrl)}" target="_blank" rel="noopener" class="pay-now-btn">Pay Now (${inr(bal)})</a><div class="pay-now-print-url">Pay via UPI (${escapeForHtml(t.upiId || getUpiId())}): ${escapeForHtml(payUrl)}</div>` : ''}
       </div>
     </div>
-    <table>
-      <thead><tr><th style="width:44px;">#</th><th>Description of Professional Services</th><th class="r">Amount</th></tr></thead>
-      <tbody>
-        <tr>
-          <td>1</td>
-          <td><strong>${escapeForHtml(t.name)}</strong>${t.remark ? `<div class="sub">${escapeForHtml(t.remark)}</div>` : ''}</td>
-          <td class="r">${inr(payable)}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="table-responsive">
+      <table>
+        <thead><tr><th style="width:44px;">#</th><th>Description of Service</th><th class="r">Amount</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td><strong>${escapeForHtml(serviceDesc)}</strong>${t.remark ? `<div class="sub">${escapeForHtml(t.remark)}</div>` : ''}</td>
+            <td class="r" style="white-space:nowrap;">${inr(payable)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <table class="totals">
       <tbody>
         <tr><td>Subtotal</td><td class="r">${inr(payable)}</td></tr>
@@ -2870,20 +2921,92 @@ function buildInvoiceHtml(t) {
   `;
 }
 
-function printInvoice(taskId) {
+function renderPublicInvoiceView(encodedParam) {
+  const gate = document.getElementById('authGate');
+  const sidebar = document.getElementById('appSidebar');
+  const shell = document.getElementById('appShell');
+  const main = document.querySelector('.app-main');
+  if (gate) gate.style.display = 'none';
+  if (sidebar) sidebar.style.display = 'none';
+  if (shell) shell.classList.add('public-family-mode');
+  if (!main) return;
+
+  try {
+    const t = decodeInvoicePayload(encodedParam);
+    const bal = Math.max(0, (Number(t.payable) || 0) - (Number(t.discount) || 0) - (Number(t.received) || 0));
+    const payUrl = bal > 0 ? getUpiPayPageUrl(bal, (t.name || 'Service') + ' (' + t.invoice + ')') : '';
+    document.title = `Invoice ${t.invoice || ''} - ${FIRM_NAME}`;
+    const pageUrl = window.location.href;
+    main.innerHTML = `
+      <div class="public-quote-wrap">
+        <div class="public-quote-toolbar">
+          <div style="min-width:0; flex:1 1 200px;">
+            <div style="font-weight:800; font-size:15px;">${escapeForHtml(FIRM_NAME)} &mdash; Invoice ${escapeForHtml(t.invoice)}</div>
+            <div style="font-size:11.5px; opacity:0.9;">Prepared by ${escapeForHtml(CONSULTANT_NAME)} &bull; Save as PDF, Print, or Pay via UPI</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${payUrl ? `<a href="${escapeForHtml(payUrl)}" target="_blank" rel="noopener" class="btn btn-wa" style="text-decoration:none;">Pay Now (${inr(bal)})</a>` : ''}
+            <button type="button" class="btn btn-quiet" style="background:rgba(255,255,255,0.18); color:#fff; border-color:rgba(255,255,255,0.35);" onclick="copyTextToClipboard('${escapeJsStr(pageUrl)}', 'Invoice link copied ' + CHK)">Copy Link</button>
+            <button type="button" class="btn btn-quiet" style="background:#FFFFFF; color:#4F46E5; border-color:#FFFFFF;" onclick="window.print()">${ICON.print} Save as PDF / Print</button>
+          </div>
+        </div>
+        <div class="public-quote-sheet">
+          ${buildInvoiceHtml(t)}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    main.innerHTML = `
+      <div class="public-quote-wrap">
+        <div class="public-quote-sheet" style="text-align:center; padding:36px 20px;">
+          <div class="firm">${escapeForHtml(CONSULTANT_NAME)}</div>
+          <p style="color:var(--red); margin-top:16px; font-weight:600;">This invoice link appears to be incomplete or invalid.</p>
+          <p style="color:var(--muted); font-size:12.5px;">Please ask ${escapeForHtml(CONSULTANT_NAME)} to share the invoice link again.</p>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function syncInvoiceServiceDesc(taskId) {
   const t = tasks.find(x => x.id === taskId);
+  if (!t) return null;
+  const descEl = document.getElementById('invServiceDesc');
+  const val = descEl ? descEl.value.trim() : '';
+  if (val && val !== t.name) {
+    if (!t.linked) t.linked = t.name;
+    t.name = val;
+    saveTasks();
+    render();
+    if (activePage === 'invoices') renderInvoicesPage();
+  }
+  return t;
+}
+
+function printInvoice(taskId) {
+  const t = syncInvoiceServiceDesc(taskId) || tasks.find(x => x.id === taskId);
   if (!t) return;
   openBrandedPrintWindow(`Invoice ${t.invoice || ''} - ${t.linked || t.name} - ${FIRM_NAME}`, buildInvoiceHtml(t));
 }
 
-function openInvoicePreviewModal(taskId, hostedUrl) {
+function copyCurrentInvoiceLink(taskId) {
+  const t = syncInvoiceServiceDesc(taskId) || tasks.find(x => x.id === taskId);
+  if (!t) return;
+  copyTextToClipboard(getInvoiceShareUrl(t), 'Invoice link copied ' + CHK);
+}
+
+function openCurrentInvoiceWebLink(taskId) {
+  const t = syncInvoiceServiceDesc(taskId) || tasks.find(x => x.id === taskId);
+  if (!t) return;
+  window.open(getInvoiceShareUrl(t), '_blank');
+}
+
+function openInvoicePreviewModal(taskId) {
   const t = tasks.find(x => x.id === taskId);
   if (!t) return;
   const bal = Math.max(0, (Number(t.payable) || 0) - (Number(t.received) || 0) - (Number(t.discount) || 0));
   const invNo = String(t.invoice || '').split('|')[0].trim();
   const idJs = escapeJsStr(taskId);
-  const webLink = hostedUrl || (INVOICE_PAGE_BASE + encodeURIComponent(invNo));
-  const waMsg = `${EMO.doc} *Invoice ${invNo} \u2014 ${FIRM_NAME}*\n\nDear *${t.linked || t.name}*,\n\nPlease find your invoice details for *"${t.name}"*:\n\n\u2022 *Total Billed:* ${inr(t.payable || 0)}\n\u2022 *Received:* ${inr(t.received || 0)}\n${EMO.money} *Balance Due:* ${inr(bal)}\n\n${EMO.doc} *View / Save PDF / Print Invoice:*\n${webLink}${bal > 0 ? '\n\n' + EMO.point + ' *Pay securely here:*\n' + getUpiPayPageUrl(bal, 'Invoice ' + invNo) + '\n*UPI ID:* ' + getUpiId() : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
 
   showModal(`Invoice ${invNo} \u2014 ${FIRM_NAME}`, `
     <div class="doc-paper">
@@ -2897,9 +3020,12 @@ function openInvoicePreviewModal(taskId, hostedUrl) {
           <div style="font-size:12px; font-weight:700; margin-top:6px;">${escapeForHtml(invNo)}</div>
         </div>
       </div>
-      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:12.5px; margin-bottom:10px;">
-        <div><span style="color:var(--muted);">Client:</span> <strong>${escapeForHtml(t.linked || t.name)}</strong></div>
-        <div><span style="color:var(--muted);">Service:</span> ${escapeForHtml(t.name)}</div>
+      <div style="font-size:12.5px; margin-bottom:10px;">
+        <span style="color:var(--muted);">Billed To:</span> <strong>${escapeForHtml(t.linked || t.name)}</strong>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label>Service Given (Description on Invoice)</label>
+        <input type="text" id="invServiceDesc" value="${escapeForHtml(t.name || '')}" placeholder="e.g. GST Registration, ITR Filing, Shop Act / Gumasta">
       </div>
       <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; background:var(--sheet-alt); padding:10px; border-radius:10px; font-size:12px; text-align:center;">
         <div><div style="color:var(--muted); font-size:10.5px;">Billed</div><strong class="stmt-mono">${inr(t.payable || 0)}</strong></div>
@@ -2913,16 +3039,19 @@ function openInvoicePreviewModal(taskId, hostedUrl) {
       <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
         <button type="button" class="btn btn-primary" style="flex:1;" onclick="printInvoice('${idJs}')">${ICON.print} Print / Save PDF</button>
         ${(Number(t.received) || 0) > 0 ? `<button type="button" class="btn btn-quiet" onclick="printReceipt('${idJs}')">${ICON.doc} Print Receipt</button>` : ''}
-        <button type="button" class="btn btn-quiet" onclick="copyTextToClipboard('${escapeJsStr(webLink)}', 'Invoice link copied ' + CHK)">Copy Link</button>
-        <button type="button" class="btn btn-quiet" onclick="window.open('${escapeJsStr(webLink)}','_blank')">Web Link</button>
+        <button type="button" class="btn btn-quiet" onclick="copyCurrentInvoiceLink('${idJs}')">Copy Link</button>
+        <button type="button" class="btn btn-quiet" onclick="openCurrentInvoiceWebLink('${idJs}')">Web Link</button>
       </div>
     </div>
   `, () => {
-    let raw = (document.getElementById('invWaPhone')?.value || t.phone || '').replace(/[^0-9]/g, '');
-    if (raw && raw !== t.phone) {
-      t.phone = raw;
+    const updated = syncInvoiceServiceDesc(taskId) || t;
+    let raw = (document.getElementById('invWaPhone')?.value || updated.phone || '').replace(/[^0-9]/g, '');
+    if (raw && raw !== updated.phone) {
+      updated.phone = raw;
       saveTasks();
     }
+    const webLink = getInvoiceShareUrl(updated);
+    const waMsg = `${EMO.doc} *Invoice ${invNo} \u2014 ${FIRM_NAME}*\n\nDear *${updated.linked || updated.name}*,\n\nPlease find your invoice details for *"${updated.name}"*:\n\n\u2022 *Total Billed:* ${inr(updated.payable || 0)}\n\u2022 *Received:* ${inr(updated.received || 0)}\n${EMO.money} *Balance Due:* ${inr(bal)}\n\n${EMO.doc} *View / Save PDF / Print Invoice:*\n${webLink}${bal > 0 ? '\n\n' + EMO.point + ' *Pay via UPI (' + inr(bal) + '):*\n' + getUpiPayPageUrl(bal, updated.name + ' (' + invNo + ')') + '\n*UPI ID:* ' + getUpiId() : ''}\n\nWarm regards,\n*${CONSULTANT_NAME}*\n_${FIRM_TAGLINE}_`;
     const p = raw.length === 10 ? ('91' + raw) : raw;
     window.open('https://api.whatsapp.com/send?' + (p ? 'phone=' + p + '&' : '') + 'text=' + encodeURIComponent(waMsg), '_blank');
   }, 'Send on WhatsApp', 'Close', true);
@@ -2936,10 +3065,10 @@ async function generateOrOpenInvoice(taskId) {
     return;
   }
   const bal = Math.max(0, (t.payable || 0) - (t.received || 0) - (t.discount || 0));
-  const payUrl = getUpiPayPageUrl(bal, 'Invoice - ' + (t.linked || t.name));
+  const payUrl = getUpiPayPageUrl(bal, 'Invoice - ' + (t.name || t.linked));
   try {
     const res = await fetch(getWebhook() + '?' + new URLSearchParams({
-      action: 'getinvoice', id: t.id, client: t.linked || t.name,
+      action: 'getinvoice', id: t.id, client: t.linked || t.name, service: t.name || '',
       payable: t.payable || 0, received: t.received || 0, discount: t.discount || 0, balance: bal, pay: payUrl
     }).toString());
     const data = await res.json();
@@ -2948,7 +3077,7 @@ async function generateOrOpenInvoice(taskId) {
       saveTasks();
       render();
       if (activePage === 'invoices') renderInvoicesPage();
-      openInvoicePreviewModal(taskId, data.invoiceUrl);
+      openInvoicePreviewModal(taskId);
       return;
     }
   } catch (e) {}
@@ -6358,6 +6487,10 @@ function bootDashboard() {
       renderPublicStatementView(urlParams.get('s'));
       return;
     }
+    if (urlParams.get('view') === 'invoice' && urlParams.get('i')) {
+      renderPublicInvoiceView(urlParams.get('i'));
+      return;
+    }
     if (urlParams.get('view') === 'pay') {
       renderPublicUpiPayView(urlParams);
       return;
@@ -6415,7 +6548,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('DOMContentLoaded', bootDashboard);
 document.addEventListener('visibilitychange', () => {
   const _pubView = new URLSearchParams(location.search).get('view');
-  if (document.visibilityState === 'visible' && _pubView !== 'proposal' && _pubView !== 'quote' && _pubView !== 'statement' && _pubView !== 'pay') {
+  if (document.visibilityState === 'visible' && _pubView !== 'proposal' && _pubView !== 'quote' && _pubView !== 'statement' && _pubView !== 'pay' && _pubView !== 'invoice') {
     syncCloudFinLedger();
     pullFromCalendar();
   }
