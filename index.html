@@ -1632,6 +1632,7 @@ function getDefaultFinLedger() {
     updatedAt: 0,
     cashInHand: -6000,
     bankSlice: 17216.83,
+    extraBanks: [],
     journalIncomeAdj: 0,
     journalExpenseAdj: 0,
     journalDrawingsAdj: 0,
@@ -1709,7 +1710,8 @@ function computeTripSettlement(ledger) {
     if (hit) return hit.name;
     return isMine(n) && mineFam ? mineFam.name : n;
   };
-  const isPot = (m) => /^(cash|slice)/i.test(String(m || '').trim());
+  const extraBankNames = (Array.isArray(ledger && ledger.extraBanks) ? ledger.extraBanks : []).map(b => String(b.name || '').trim().toLowerCase());
+  const isPot = (m) => { const s = String(m || '').trim().toLowerCase(); return /^(cash|slice)/i.test(s) || extraBankNames.includes(s); };
   const outlay = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const share = fams.length ? outlay / fams.length : 0;
   const potSpend = pays.filter(p => isPot(p.mode)).reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -1751,6 +1753,13 @@ function normalizeFinLedger(obj) {
   if (!Array.isArray(out.kathiyawadTrip.settlements)) out.kathiyawadTrip.settlements = [];
   if (!Array.isArray(out.trips)) out.trips = [];
   if (!Array.isArray(out.expenses)) out.expenses = [];
+  if (!Array.isArray(out.extraBanks)) out.extraBanks = [];
+  out.extraBanks = out.extraBanks.filter(b => b && b.id && b.name).map(b => ({
+    id: String(b.id),
+    name: String(b.name).trim(),
+    balance: Math.round((Number(b.balance) || 0) * 100) / 100,
+    note: String(b.note || '')
+  }));
   if (!Array.isArray(out.customExpenseCategories)) out.customExpenseCategories = [];
   if (!Array.isArray(out.customLoans)) out.customLoans = [];
   out.customLoans = out.customLoans.map(cl => {
@@ -1793,6 +1802,107 @@ function getFinLedger() {
   } catch (e) {
     return getDefaultFinLedger();
   }
+}
+
+
+// ---- Multi-Bank Account Helpers ----
+function getAllBankAccounts(ledger) {
+  const led = ledger || getFinLedger();
+  const list = [{ id: 'slice', code: 'BANK_SLICE', value: 'slice SFB', name: 'slice Small Finance Bank', shortName: 'slice SFB', balance: Number(led.bankSlice) || 0, builtIn: true }];
+  (Array.isArray(led.extraBanks) ? led.extraBanks : []).forEach(b => {
+    if (!b || !b.id || !b.name) return;
+    list.push({ id: b.id, code: 'CUSTOM_BANK:' + b.id, value: b.name, name: b.name, shortName: b.name, balance: Number(b.balance) || 0, note: b.note || '', builtIn: false });
+  });
+  return list;
+}
+
+function getTotalBanksBalance(ledger) {
+  return Math.round(getAllBankAccounts(ledger).reduce((s, b) => s + (Number(b.balance) || 0), 0) * 100) / 100;
+}
+
+function getPaymentModeOptionsHtml(selectedMode, extras) {
+  const banks = getAllBankAccounts();
+  const sel = String(selectedMode || 'slice SFB');
+  let opts = banks.map(b => `<option value="${escapeForHtml(b.value)}" ${sel === b.value ? 'selected' : ''}>${escapeForHtml(b.name)}</option>`).join('');
+  opts += `<option value="Cash" ${sel === 'Cash' ? 'selected' : ''}>Cash in Hand</option>`;
+  if (Array.isArray(extras)) {
+    extras.forEach(ex => {
+      opts += `<option value="${escapeForHtml(ex.value)}" ${sel === ex.value ? 'selected' : ''}>${escapeForHtml(ex.label)}</option>`;
+    });
+  }
+  return opts;
+}
+
+function applyCashOrBankDelta(ledger, mode, delta) {
+  const d = Number(delta) || 0;
+  if (!d) return;
+  const m = String(mode || '').trim();
+  if (!m || m === 'Direct Adjustment' || m === 'Paid Directly by Family') return;
+  if (m === 'Cash' || /^cash/i.test(m)) {
+    ledger.cashInHand = Math.round(((Number(ledger.cashInHand) || 0) + d) * 100) / 100;
+    return;
+  }
+  if (m === 'slice SFB' || m === 'BANK_SLICE') {
+    ledger.bankSlice = Math.round(((Number(ledger.bankSlice) || 0) + d) * 100) / 100;
+    return;
+  }
+  const extra = (ledger.extraBanks || []).find(b => b && (b.name.toLowerCase() === m.toLowerCase() || b.id === m || ('CUSTOM_BANK:' + b.id) === m));
+  if (extra) {
+    extra.balance = Math.round(((Number(extra.balance) || 0) + d) * 100) / 100;
+    return;
+  }
+  ledger.bankSlice = Math.round(((Number(ledger.bankSlice) || 0) + d) * 100) / 100;
+}
+
+function openAddBankAccountModal() {
+  showModal('+ Add New Bank Account', `
+    <label>Bank Account Name *</label>
+    <input type="text" id="newBankName" placeholder="e.g. HDFC Bank, SBI Savings, ICICI Current">
+    <label>Opening / Current Balance (&#8377;)</label>
+    <input type="number" id="newBankBal" value="0" step="any" placeholder="&#8377; Balance">
+    <label>Note / Account Last 4 Digits (Optional)</label>
+    <input type="text" id="newBankNote" placeholder="e.g. A/c ending 4521">
+  `, () => {
+    const name = (document.getElementById('newBankName').value || '').trim();
+    const balance = parseFloat(document.getElementById('newBankBal').value) || 0;
+    const note = (document.getElementById('newBankNote').value || '').trim();
+    if (!name) {
+      showToast('Please enter a bank name', 'warn');
+      return false;
+    }
+    const ledger = getFinLedger();
+    const dup = getAllBankAccounts(ledger).some(b => b.name.toLowerCase() === name.toLowerCase() || b.value.toLowerCase() === name.toLowerCase());
+    if (dup) {
+      showToast('A bank account with this name already exists', 'warn');
+      return false;
+    }
+    ledger.extraBanks.push({
+      id: 'bank_' + Date.now(),
+      name,
+      balance: Math.round(balance * 100) / 100,
+      note
+    });
+    saveFinLedger(ledger);
+    render();
+    renderFinancialsPage();
+    showToast(`Added bank account "${name}" ` + CHK, 'success');
+  }, 'Add Bank', 'Cancel');
+}
+
+function deleteBankAccount(bankId) {
+  const ledger = getFinLedger();
+  const idx = (ledger.extraBanks || []).findIndex(b => b.id === bankId);
+  if (idx === -1) return;
+  const b = ledger.extraBanks[idx];
+  showModal(`Remove Bank "${b.name}"?`, `<div class="hint">Removes <strong>${escapeForHtml(b.name)}</strong> (current balance ${inr(b.balance)}) from your active bank accounts.</div>`, () => {
+    const fresh = getFinLedger();
+    fresh.extraBanks = (fresh.extraBanks || []).filter(x => x.id !== bankId);
+    fresh.deletedIds.push(bankId);
+    saveFinLedger(fresh);
+    render();
+    renderFinancialsPage();
+    showToast('Bank account removed', 'warn');
+  }, 'Delete', 'Cancel');
 }
 
 function saveFinLedger(ledger) {
@@ -1871,6 +1981,7 @@ function mergeFinLedgers(local, cloud) {
   });
   merged.trips = Array.from(tripMap.values());
   merged.expenses = mergeById(loc.expenses, cld.expenses);
+  merged.extraBanks = mergeById(loc.extraBanks, cld.extraBanks);
   merged.customLoans = mergeById(loc.customLoans, cld.customLoans);
   merged.journalEntries = mergeById(loc.journalEntries, cld.journalEntries);
   merged.quotations = mergeById(loc.quotations, cld.quotations);
@@ -2345,9 +2456,12 @@ function recordPayment(id) {
     <input type="number" id="modalReceivedAmt" value="${t.received || 0}">
     <label>Discount Allowed (&#8377;)</label>
     <input type="number" id="modalDiscountAmt" value="${t.discount || 0}">
+    <label>Received In (Account)</label>
+    <select id="modalPayAccount">${getPaymentModeOptionsHtml('slice SFB')}</select>
   `, () => {
     const amount = parseFloat(document.getElementById('modalReceivedAmt').value);
     const discount = parseFloat(document.getElementById('modalDiscountAmt').value) || 0;
+    const payMode = document.getElementById('modalPayAccount')?.value || 'slice SFB';
     if (isNaN(amount)) return;
     const delta = amount - (Number(t.received) || 0);
     t.received = amount;
@@ -2355,7 +2469,7 @@ function recordPayment(id) {
     t.done = (amount + discount) >= t.payable && t.payable > 0;
     if (delta !== 0) {
       const ledger = getFinLedger();
-      ledger.bankSlice = (Number(ledger.bankSlice) || 0) + delta;
+      applyCashOrBankDelta(ledger, payMode, delta);
       saveFinLedger(ledger);
     }
     saveTasks();
@@ -2747,6 +2861,13 @@ function getJournalAccountLabel(code) {
   };
   if (map[code]) return map[code];
 
+  if (String(code).startsWith('CUSTOM_BANK:')) {
+    const bankId = code.slice('CUSTOM_BANK:'.length);
+    const ledger = getFinLedger();
+    const b = (ledger.extraBanks || []).find(x => String(x.id) === String(bankId));
+    return b ? `${b.name} (Bank)` : 'Bank Account (Deleted)';
+  }
+
   if (String(code).startsWith('CUSTOM_LOAN:')) {
     const loanId = code.slice('CUSTOM_LOAN:'.length);
     const ledger = getFinLedger();
@@ -2776,7 +2897,11 @@ function applyJournalEffect(ledger, code, side, amt) {
   else if (code === 'DRAWINGS') ledger.journalDrawingsAdj = (Number(ledger.journalDrawingsAdj) || 0) + sign * amt;
   else if (code === 'ZIYARAT') ledger.journalZiyaratAdj = (Number(ledger.journalZiyaratAdj) || 0) + sign * amt;
   else if (code === 'CAPITAL') ledger.journalCapitalAdj = (Number(ledger.journalCapitalAdj) || 0) - sign * amt;
-  else if (String(code).startsWith('CUSTOM_LOAN:')) {
+  else if (String(code).startsWith('CUSTOM_BANK:')) {
+    const bankId = code.slice('CUSTOM_BANK:'.length);
+    const b = (ledger.extraBanks || []).find(x => String(x.id) === String(bankId));
+    if (b) b.balance = Math.round(((Number(b.balance) || 0) + sign * amt) * 100) / 100;
+  } else if (String(code).startsWith('CUSTOM_LOAN:')) {
     const loanId = code.slice('CUSTOM_LOAN:'.length);
     const cl = (ledger.customLoans || []).find(x => String(x.id) === String(loanId));
     if (cl) {
@@ -2812,6 +2937,7 @@ function openJournalEntryModal() {
     <optgroup label="Core Accounts">
       <option value="CASH">Cash in Hand</option>
       <option value="BANK_SLICE">slice SFB Bank</option>
+      ${(ledger.extraBanks || []).map(b => `<option value="CUSTOM_BANK:${escapeForHtml(b.id)}">${escapeForHtml(b.name)} (Bank)</option>`).join('')}
       <option value="INCOME_FEES">Professional Fees Income (P&amp;L)</option>
       <option value="EXPENSE_OP">Business Operating Expense (P&amp;L)</option>
       <option value="DRAWINGS">Personal Drawings (Capital Deduction)</option>
@@ -2881,34 +3007,61 @@ function deleteJournalEntry(id) {
 }
 
 function openAtmCashWithdrawalModal() {
-  showModal('ATM Cash Withdrawal (Contra)', `
-    <div class="hint">Deducts from slice SFB Bank and adds to Cash in Hand.</div>
-    <label>Withdrawal Amount (&#8377;)</label>
+  showModal('Contra Transfer (ATM / Bank-to-Bank)', `
+    <div class="hint">Transfer funds between your Cash and Bank accounts (e.g. ATM withdrawal, Cash deposit, or Bank-to-Bank transfer).</div>
+    <label>From Account (Deduct)</label>
+    <select id="contraFrom">${getPaymentModeOptionsHtml('slice SFB')}</select>
+    <label>To Account (Add)</label>
+    <select id="contraTo">${getPaymentModeOptionsHtml('Cash')}</select>
+    <label>Transfer Amount (&#8377;)</label>
     <input type="number" id="atmAmt" placeholder="&#8377; Amount">
   `, () => {
+    const fromAcc = document.getElementById('contraFrom').value;
+    const toAcc = document.getElementById('contraTo').value;
     const amt = parseFloat(document.getElementById('atmAmt').value) || 0;
-    if (amt <= 0) return;
+    if (amt <= 0 || fromAcc === toAcc) {
+      showToast('Select two different accounts and a positive amount', 'warn');
+      return false;
+    }
     const ledger = getFinLedger();
-    ledger.bankSlice = (Number(ledger.bankSlice) || 0) - amt;
-    ledger.cashInHand = (Number(ledger.cashInHand) || 0) + amt;
+    applyCashOrBankDelta(ledger, fromAcc, -amt);
+    applyCashOrBankDelta(ledger, toAcc, amt);
     saveFinLedger(ledger);
     render();
     renderFinancialsPage();
-    showToast('ATM withdrawal recorded ' + CHK, 'success');
-  }, 'Record Withdrawal', 'Cancel');
+    showToast(`Transferred ${inr(amt)} (${fromAcc} → ${toAcc}) ` + CHK, 'success');
+  }, 'Record Transfer', 'Cancel');
 }
 
 function openEditBalancesModal() {
   const ledger = getFinLedger();
-  showModal('Update Cash & Bank Balances', `
+  const extraBanks = Array.isArray(ledger.extraBanks) ? ledger.extraBanks : [];
+  showModal('Cash & Bank Accounts', `
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <span class="hint" style="margin:0;">Update balances or add another bank account.</span>
+      <button type="button" class="btn btn-primary" style="height:28px; font-size:11px; padding:0 10px;" onclick="closeModal(); openAddBankAccountModal();">+ Add Bank</button>
+    </div>
     <label>Cash in Hand (&#8377;)</label>
-    <input type="number" id="editCash" value="${ledger.cashInHand}">
+    <input type="number" id="editCash" step="any" value="${ledger.cashInHand}">
     <label>slice SFB Bank Balance (&#8377;)</label>
-    <input type="number" id="editBank" value="${ledger.bankSlice}">
+    <input type="number" id="editBank" step="any" value="${ledger.bankSlice}">
+    ${extraBanks.map(b => `
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-top:4px;">
+        <label style="margin:0;">${escapeForHtml(b.name)}${b.note ? ' (' + escapeForHtml(b.note) + ')' : ''} (&#8377;)</label>
+        <button type="button" class="act del" style="font-size:11px;" onclick="closeModal(); deleteBankAccount('${escapeJsStr(b.id)}');">Remove</button>
+      </div>
+      <input type="number" class="edit-extra-bank" data-bank-id="${escapeForHtml(b.id)}" step="any" value="${Number(b.balance) || 0}">
+    `).join('')}
   `, () => {
-    ledger.cashInHand = parseFloat(document.getElementById('editCash').value) || 0;
-    ledger.bankSlice = parseFloat(document.getElementById('editBank').value) || 0;
-    saveFinLedger(ledger);
+    const fresh = getFinLedger();
+    fresh.cashInHand = parseFloat(document.getElementById('editCash').value) || 0;
+    fresh.bankSlice = parseFloat(document.getElementById('editBank').value) || 0;
+    document.querySelectorAll('.edit-extra-bank').forEach(inp => {
+      const bid = inp.getAttribute('data-bank-id');
+      const target = (fresh.extraBanks || []).find(x => x.id === bid);
+      if (target) target.balance = parseFloat(inp.value) || 0;
+    });
+    saveFinLedger(fresh);
     render();
     renderFinancialsPage();
     showToast('Balances updated ' + CHK, 'success');
@@ -2998,10 +3151,7 @@ function openAddLoanModal() {
     <label>Amount (&#8377;)</label>
     <input type="number" id="nlAmt" placeholder="&#8377; Amount">
     <label>Payment Mode</label>
-    <select id="nlMode">
-      <option value="slice SFB">slice Small Finance Bank</option>
-      <option value="Cash">Cash in Hand</option>
-    </select>
+    <select id="nlMode">${getPaymentModeOptionsHtml('slice SFB')}</select>
     <label>Notes</label>
     <input type="text" id="nlNote" placeholder="Optional note">
   `, () => {
@@ -3031,8 +3181,7 @@ function openAddLoanModal() {
         dir
       });
       applyLoanSignedDelta(ledger, existing.id, false, signedDelta);
-      if (mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) + cashDelta;
-      else ledger.bankSlice = (Number(ledger.bankSlice) || 0) + cashDelta;
+      applyCashOrBankDelta(ledger, mode, cashDelta);
       saveFinLedger(ledger);
       render();
       renderFinancialsPage();
@@ -3042,8 +3191,7 @@ function openAddLoanModal() {
     }
 
     ledger.customLoans.push({ id: 'cl_' + Date.now(), type, name, phone, principal, repaid: 0, mode, note, entries: [] });
-    if (mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) + cashDelta;
-    else ledger.bankSlice = (Number(ledger.bankSlice) || 0) + cashDelta;
+    applyCashOrBankDelta(ledger, mode, cashDelta);
     saveFinLedger(ledger);
     render();
     renderFinancialsPage();
@@ -3059,8 +3207,7 @@ function deleteCustomLoan(id) {
   const signedNet = getCustomLoanSignedNet(cl);
   showModal('Delete Loan: ' + cl.name + '?', `<div class="hint">Current net balance: <strong>${formatLoanNetStatus(signedNet)}</strong>. Reverses this net balance from ${escapeForHtml(cl.mode || 'Bank')}.</div>`, () => {
     const delta = signedNet;
-    if (cl.mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) + delta;
-    else ledger.bankSlice = (Number(ledger.bankSlice) || 0) + delta;
+    applyCashOrBankDelta(ledger, cl.mode, delta);
     ledger.customLoans.splice(idx, 1);
     ledger.deletedIds.push(id);
     saveFinLedger(ledger);
@@ -3109,10 +3256,7 @@ function recordLoanRepayment(id, isBuiltIn) {
     <label>Amount (&#8377;)</label>
     <input type="number" id="leAmount" value="${defaultAmt > 0 ? defaultAmt : ''}" placeholder="&#8377; Amount" oninput="updateLoanEntryPreview(${currentSigned})">
     <label>Account / Mode</label>
-    <select id="repayMode">
-      <option value="slice SFB">slice Small Finance Bank</option>
-      <option value="Cash">Cash in Hand</option>
-    </select>
+    <select id="repayMode">${getPaymentModeOptionsHtml('slice SFB')}</select>
     <label>Note (optional)</label>
     <input type="text" id="repayNote" placeholder="e.g. Repayment / Settlement">
   `, () => {
@@ -3147,8 +3291,7 @@ function recordLoanRepayment(id, isBuiltIn) {
       });
     }
 
-    if (mode === 'Cash') freshLedger.cashInHand = (Number(freshLedger.cashInHand) || 0) + cashDelta;
-    else freshLedger.bankSlice = (Number(freshLedger.bankSlice) || 0) + cashDelta;
+    applyCashOrBankDelta(freshLedger, mode, cashDelta);
     saveFinLedger(freshLedger);
     render();
     renderFinancialsPage();
@@ -3190,11 +3333,7 @@ function openAddLoanEntryModal(id, isBuiltIn) {
     <label>Amount (&#8377;)</label>
     <input type="number" id="leAmount" placeholder="&#8377; Amount" oninput="updateLoanEntryPreview(${currentSigned})">
     <label>Account / Mode</label>
-    <select id="leMode">
-      <option value="slice SFB">slice Small Finance Bank</option>
-      <option value="Cash">Cash in Hand</option>
-      <option value="Direct Adjustment">Direct Adjustment (No Cash/Bank Impact)</option>
-    </select>
+    <select id="leMode">${getPaymentModeOptionsHtml('slice SFB', [{ value: 'Direct Adjustment', label: 'Direct Adjustment (No Cash/Bank Impact)' }])}</select>
   `, () => {
     const dir = document.getElementById('leDir').value || defaultDir;
     const date = (document.getElementById('leDate').value || '').trim() || new Date().toISOString().slice(0, 10);
@@ -3222,10 +3361,7 @@ function openAddLoanEntryModal(id, isBuiltIn) {
       target.entries.push(entry);
     }
 
-    if (mode !== 'Direct Adjustment') {
-      if (mode === 'Cash') freshLedger.cashInHand = (Number(freshLedger.cashInHand) || 0) + cashDelta;
-      else freshLedger.bankSlice = (Number(freshLedger.bankSlice) || 0) + cashDelta;
-    }
+    applyCashOrBankDelta(freshLedger, mode, cashDelta);
 
     saveFinLedger(freshLedger);
     render();
@@ -3274,8 +3410,7 @@ function deleteLoanSubEntry(parentId, entryId, isBuiltIn) {
 
     if (fEn.mode !== 'Direct Adjustment') {
       const cashRev = dir === 'out' ? amt : -amt;
-      if (fEn.mode === 'Cash') freshLedger.cashInHand = (Number(freshLedger.cashInHand) || 0) + cashRev;
-      else freshLedger.bankSlice = (Number(freshLedger.bankSlice) || 0) + cashRev;
+      applyCashOrBankDelta(freshLedger, fEn.mode, cashRev);
     }
     freshTarget.entries.splice(fIdx, 1);
     saveFinLedger(freshLedger);
@@ -3796,10 +3931,7 @@ function openAddExpenseModal() {
       <input type="text" id="customExpCatInput" placeholder="e.g. Personal Drawings - Family">
     </div>
     <label>Paid From</label>
-    <select id="expSource">
-      <option value="slice SFB">slice Small Finance Bank</option>
-      <option value="Cash">Cash in Hand</option>
-    </select>
+    <select id="expSource">${getPaymentModeOptionsHtml('slice SFB')}</select>
     <label>Amount (&#8377;)</label>
     <input type="number" id="expAmt" placeholder="&#8377; Amount">
     <label>Note (optional)</label>
@@ -3821,8 +3953,7 @@ function openAddExpenseModal() {
     if (!payee || amount <= 0) return;
 
     freshLedger.expenses.push({ id: 'exp_' + Date.now(), date, payee, category, source, amount, note });
-    if (source === 'Cash') freshLedger.cashInHand = (Number(freshLedger.cashInHand) || 0) - amount;
-    else freshLedger.bankSlice = (Number(freshLedger.bankSlice) || 0) - amount;
+    applyCashOrBankDelta(freshLedger, source, -amount);
     saveFinLedger(freshLedger);
     render();
     renderFinancialsPage();
@@ -3840,8 +3971,7 @@ function deleteExpenseEntry(id) {
     const fIdx = freshLedger.expenses.findIndex(x => x.id === id);
     if (fIdx === -1) return;
     const fExp = freshLedger.expenses[fIdx];
-    if (fExp.source === 'Cash') freshLedger.cashInHand = (Number(freshLedger.cashInHand) || 0) + (Number(fExp.amount) || 0);
-    else freshLedger.bankSlice = (Number(freshLedger.bankSlice) || 0) + (Number(fExp.amount) || 0);
+    applyCashOrBankDelta(freshLedger, fExp.source, Number(fExp.amount) || 0);
     freshLedger.expenses.splice(fIdx, 1);
     freshLedger.deletedIds.push(id);
     saveFinLedger(freshLedger);
@@ -3874,11 +4004,7 @@ function openAddTripPaymentModal() {
     <label>Particulars</label>
     <input type="text" id="tpDesc" placeholder="e.g. Hotel / Bus / Food">
     <label>Mode</label>
-    <select id="tpMode">
-      <option value="slice SFB">slice SFB Bank</option>
-      <option value="Cash">Cash in Hand</option>
-      <option value="Paid Directly by Family">Paid Directly by Family (No Cash/Bank Impact)</option>
-    </select>
+    <select id="tpMode">${getPaymentModeOptionsHtml('slice SFB', [{ value: 'Paid Directly by Family', label: 'Paid Directly by Family (No Cash/Bank Impact)' }])}</select>
     <label>Amount (&#8377;)</label>
     <input type="number" id="tpAmt" placeholder="&#8377; Amount">
   `, () => {
@@ -3890,8 +4016,7 @@ function openAddTripPaymentModal() {
     if (amount <= 0) return;
     const ledger = getFinLedger();
     ledger.kathiyawadTrip.payments.push({ id: 'tp_' + Date.now(), date, family, desc, mode, amount });
-    if (mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) - amount;
-    else if (mode === 'slice SFB') ledger.bankSlice = (Number(ledger.bankSlice) || 0) - amount;
+    applyCashOrBankDelta(ledger, mode, -amount);
     saveFinLedger(ledger);
     render();
     renderFinancialsPage();
@@ -3912,10 +4037,7 @@ function openAddTripContributionModal() {
     <label>Member Name</label>
     <input type="text" id="tcMember" placeholder="Contributor Name">
     <label>Received In</label>
-    <select id="tcMode">
-      <option value="slice SFB">slice SFB Bank</option>
-      <option value="Cash">Cash in Hand</option>
-    </select>
+    <select id="tcMode">${getPaymentModeOptionsHtml('slice SFB')}</select>
     <label>Amount (&#8377;)</label>
     <input type="number" id="tcAmt" placeholder="&#8377; Amount">
   `, () => {
@@ -3927,8 +4049,7 @@ function openAddTripContributionModal() {
     if (amount <= 0) return;
     const ledger = getFinLedger();
     ledger.kathiyawadTrip.contributions.push({ id: 'tc_' + Date.now(), date, family, member, mode, amount });
-    if (mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) + amount;
-    else ledger.bankSlice = (Number(ledger.bankSlice) || 0) + amount;
+    applyCashOrBankDelta(ledger, mode, amount);
     saveFinLedger(ledger);
     render();
     renderFinancialsPage();
@@ -3955,10 +4076,7 @@ function openAddTripSettlementModal() {
       <option value="received">I received from the family</option>
     </select>
     <label>Mode</label>
-    <select id="tsMode">
-      <option value="slice SFB">slice SFB Bank</option>
-      <option value="Cash">Cash in Hand</option>
-    </select>
+    <select id="tsMode">${getPaymentModeOptionsHtml('slice SFB')}</select>
     <label>Amount (&#8377;)</label>
     <input type="number" id="tsAmt" placeholder="&#8377; Amount">
     <label>Note (optional)</label>
@@ -3974,8 +4092,7 @@ function openAddTripSettlementModal() {
     const led = getFinLedger();
     const sign = direction === 'received' ? 1 : -1;
     led.kathiyawadTrip.settlements.push({ id: 'ts_' + Date.now(), date, family, direction, mode, amount, note });
-    if (mode === 'Cash') led.cashInHand = (Number(led.cashInHand) || 0) + sign * amount;
-    else led.bankSlice = (Number(led.bankSlice) || 0) + sign * amount;
+    applyCashOrBankDelta(led, mode, sign * amount);
     saveFinLedger(led);
     render();
     renderFinancialsPage();
@@ -3992,8 +4109,7 @@ function deleteTripEntry(kind, id) {
   showModal('Delete Trip Entry?', `<div class="hint">Reverses ${inr(item.amount)} from ${escapeForHtml(item.mode)}.</div>`, () => {
     const amtN = Number(item.amount) || 0;
     const delta = kind === 'payment' ? amtN : kind === 'settlement' ? (item.direction === 'received' ? -amtN : amtN) : -amtN;
-    if (item.mode === 'Cash') ledger.cashInHand = (Number(ledger.cashInHand) || 0) + delta;
-    else if (item.mode === 'slice SFB') ledger.bankSlice = (Number(ledger.bankSlice) || 0) + delta;
+    applyCashOrBankDelta(ledger, item.mode, delta);
     list.splice(idx, 1);
     ledger.deletedIds.push(id);
     saveFinLedger(ledger);
@@ -5159,8 +5275,11 @@ function convertQuotationToInvoice(id) {
     <div class="hint">Creates a Fee &amp; Invoice entry for <strong>${escapeForHtml(q.customerName)}</strong> of <strong>${inr(t.grandTotal)}</strong> and marks this proposal as <strong>Converted</strong>.</div>
     <label>Advance Received Now (&#8377;)</label>
     <input type="number" id="convReceived" value="0" min="0" step="any">
+    <label>Received In (Account)</label>
+    <select id="convMode">${getPaymentModeOptionsHtml('slice SFB')}</select>
   `, () => {
     const received = Math.max(0, parseFloat(document.getElementById('convReceived').value) || 0);
+    const convMode = document.getElementById('convMode')?.value || 'slice SFB';
     const feeTask = {
       id: 'u' + Date.now(),
       name: q.subject || (q.items && q.items[0] ? q.items[0].desc : q.customerName),
@@ -5185,7 +5304,7 @@ function convertQuotationToInvoice(id) {
     const fresh = getFinLedger();
     const target = (fresh.quotations || []).find(x => x.id === id);
     if (target) target.status = 'Converted';
-    if (received > 0) fresh.bankSlice = (Number(fresh.bankSlice) || 0) + received;
+    if (received > 0) applyCashOrBankDelta(fresh, convMode, received);
     saveFinLedger(fresh);
 
     render();
@@ -5327,7 +5446,9 @@ function renderFinancialsPage() {
     const ledger = getFinLedger();
     const cashInHand = Number(ledger.cashInHand) || 0;
     const bankSlice = Number(ledger.bankSlice) || 0;
-    const totalLiquidCashBank = cashInHand + bankSlice;
+    const extraBanksArr = Array.isArray(ledger.extraBanks) ? ledger.extraBanks : [];
+    const totalBanksBal = getTotalBanksBalance(ledger);
+    const totalLiquidCashBank = cashInHand + totalBanksBal;
 
     const customLoansArr = Array.isArray(ledger.customLoans) ? ledger.customLoans : [];
     const loanTotals = computeAllLoanTotals(ledger);
@@ -5395,7 +5516,8 @@ function renderFinancialsPage() {
           <div style="display:flex; gap:5px; flex-wrap:wrap;">
             ${finViewMode === 'all' ? `<button type="button" class="btn btn-quiet" style="height:30px; padding:0 9px; font-size:11px;" onclick="toggleAllFinSections(${!allFinFolded})">${allFinFolded ? '[+] Expand All' : '[-] Fold All'}</button>` : ''}
             <button type="button" class="btn btn-primary" style="height:30px; padding:0 11px; font-size:11px;" onclick="openJournalEntryModal()">+ Journal</button>
-            <button type="button" class="btn btn-quiet" style="height:30px; padding:0 9px; font-size:11px;" onclick="openAtmCashWithdrawalModal()">+ ATM Cash</button>
+            <button type="button" class="btn btn-quiet" style="height:30px; padding:0 9px; font-size:11px;" onclick="openAddBankAccountModal()">+ Bank</button>
+            <button type="button" class="btn btn-quiet" style="height:30px; padding:0 9px; font-size:11px;" onclick="openAtmCashWithdrawalModal()">Contra</button>
             <button type="button" class="btn btn-quiet" style="height:30px; padding:0 9px; font-size:11px;" onclick="openEditBalancesModal()">${ICON.edit} Balances</button>
             <button type="button" class="btn btn-quiet" style="height:30px; padding:0 10px; font-size:11px;" onclick="openAddLoanModal()">+ Loan</button>
             <button type="button" class="btn btn-quiet" style="height:30px; padding:0 10px; font-size:11px; border-color:var(--amber-border); background:var(--amber-soft); color:#B45309;" onclick="openReconcileLedgerModal()">Fix / Sync</button>
@@ -5408,10 +5530,10 @@ function renderFinancialsPage() {
             <div class="f-val" style="color:${cashInHand >= 0 ? 'var(--green)' : 'var(--red)'};">${inr(cashInHand)}</div>
             <div class="f-sub">Physical Cash</div>
           </div>
-          <div class="fin-card">
-            <div class="f-lbl">slice SFB Bank</div>
-            <div class="f-val" style="color:var(--accent);">${inr(bankSlice)}</div>
-            <div class="f-sub">Liquid Total: ${inr(totalLiquidCashBank)}</div>
+          <div class="fin-card" style="cursor:pointer;" onclick="openEditBalancesModal()" title="Click to manage bank accounts">
+            <div class="f-lbl">${extraBanksArr.length ? 'Bank Accounts (' + (extraBanksArr.length + 1) + ')' : 'slice SFB Bank'}</div>
+            <div class="f-val" style="color:var(--accent);">${inr(totalBanksBal)}</div>
+            <div class="f-sub">${extraBanksArr.length ? ('slice: ' + inr(bankSlice) + ' &bull; ' + extraBanksArr.map(b => escapeForHtml(b.name) + ': ' + inr(b.balance)).join(' &bull; ')) : ('Liquid Total: ' + inr(totalLiquidCashBank))}</div>
           </div>
           <div class="fin-card">
             <div class="f-lbl">Debtors &amp; Loans Given</div>
@@ -5719,6 +5841,7 @@ function renderFinancialsPage() {
                   <tbody>
                     <tr><td>Cash in Hand</td><td class="text-right stmt-mono" style="color:${cashInHand < 0 ? 'var(--red)' : 'inherit'};">${inr(cashInHand)}</td></tr>
                     <tr><td>slice Small Finance Bank</td><td class="text-right stmt-mono">${inr(bankSlice)}</td></tr>
+                    ${extraBanksArr.map(b => `<tr><td>${escapeForHtml(b.name)}${b.note ? ` <small style="color:var(--muted);">(${escapeForHtml(b.note)})</small>` : ''}</td><td class="text-right stmt-mono">${inr(b.balance)}</td></tr>`).join('')}
                     <tr><td>Sundry Debtors (Pending Fees Receivable)</td><td class="text-right stmt-mono">${inr(sundryDebtorsReceivable)}</td></tr>
                     <tr><td>Loans &amp; Advances Given (Juzer &amp; Others)</td><td class="text-right stmt-mono">${inr(totalLoansGiven)}</td></tr>
                     <tr><td>Trips (Ziyarat &amp; group tours) &mdash; ${netTripOutflow >= 0 ? 'Receivable from Families' : 'Payable to Families'}<br><small style="color:var(--muted);">Outlay ${inr(totalTripOutlay)} &bull; Your 1/3 share: ${inr(equalFamilyShare)} &bull; You funded ${inr(tripSettle.stats.find(x => x.isMine)?.totalPaid || 0)}</small></td><td class="text-right stmt-mono">${inr(netTripOutflow)}</td></tr>
