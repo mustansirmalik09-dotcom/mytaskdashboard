@@ -1430,7 +1430,7 @@ let invSearch = '';
 var activePage = 'tasks';
 var finViewMode = 'all';
 var isFamilyPublicView = false;
-var uiState = { collapsed: {}, invitationIds: {}, customCategories: [] };
+var uiState = { collapsed: {}, invitationIds: {}, customCategories: [], dismissedRecurring: {} };
 var finCollapsed = { journal: true, trip: true, loans: true, expenses: true, pl: true, bs: true };
 var doneOpen = {};
 
@@ -1439,6 +1439,7 @@ try {
   if (savedUi && savedUi.collapsed && typeof savedUi.collapsed === 'object') uiState.collapsed = savedUi.collapsed;
   if (savedUi && savedUi.invitationIds && typeof savedUi.invitationIds === 'object') uiState.invitationIds = savedUi.invitationIds;
   if (savedUi && Array.isArray(savedUi.customCategories)) uiState.customCategories = savedUi.customCategories;
+  if (savedUi && savedUi.dismissedRecurring && typeof savedUi.dismissedRecurring === 'object') uiState.dismissedRecurring = savedUi.dismissedRecurring;
 } catch (e) {}
 
 const ICON = {
@@ -2223,10 +2224,91 @@ function loadTasks() {
   const savedNames = new Set(saved.map(t => String(t && t.name || '').trim().toLowerCase()));
   const missingSeed = defaultSeed.filter(t => !savedIds.has(t.id) && !savedNames.has(String(t.name || '').trim().toLowerCase()));
   tasks = saved.concat(missingSeed).filter(Boolean);
+  ensureRecurringMonthlySalaries(true);
 
   saveTasks();
   render();
   return Promise.resolve();
+}
+
+const RECURRING_SALARIES = [
+  {
+    key: 'mhj_salary',
+    titlePrefix: 'Monthly Salary Receivable - MHJ',
+    linked: 'MHJ (Mufazzal Husain Johar)',
+    phone: '9425054543',
+    feeCat: 'MHJ',
+    payable: 24000,
+    remark: 'Recurring monthly salary (1st of every month)'
+  },
+  {
+    key: 'hakimi_vihar_salary',
+    titlePrefix: 'Monthly Salary Receivable - Hakimi Vihar Society',
+    linked: 'Hakimi Vihar Society',
+    phone: '',
+    feeCat: 'OWN',
+    payable: 4000,
+    remark: 'Recurring monthly salary (1st of every month)'
+  }
+];
+
+function ensureRecurringMonthlySalaries(skipSaveRender) {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const ym = y + '-' + String(m + 1).padStart(2, '0');
+  const monthLabel = now.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+  const dueIso = new Date(y, m, 1, 9, 0, 0).toISOString();
+  if (!uiState.dismissedRecurring || typeof uiState.dismissedRecurring !== 'object') uiState.dismissedRecurring = {};
+
+  let addedAny = false;
+  RECURRING_SALARIES.forEach(tpl => {
+    const recKey = tpl.key + '_' + ym;
+    if (uiState.dismissedRecurring[recKey]) return;
+    const fullTitle = `${tpl.titlePrefix} (${monthLabel})`;
+    const titleLower = fullTitle.toLowerCase();
+    const exists = tasks.some(t => t && (
+      t.recurringKey === recKey ||
+      t.id === ('rec_' + recKey) ||
+      String(t.name || '').trim().toLowerCase() === titleLower
+    ));
+    if (exists) return;
+
+    const task = {
+      id: 'rec_' + recKey,
+      recurringKey: recKey,
+      name: fullTitle,
+      type: 'fee',
+      cat: 'FEES',
+      feeCat: tpl.feeCat,
+      due: '',
+      dueDate: dueIso,
+      done: false,
+      urgent: false,
+      payable: tpl.payable,
+      received: 0,
+      discount: 0,
+      linked: tpl.linked,
+      phone: tpl.phone,
+      invoice: '',
+      remark: tpl.remark
+    };
+    tasks.push(task);
+    addedAny = true;
+    pushFeeToCalendar(task.name, task.payable, 0, task.linked, task.phone, task.feeCat).then(calId => {
+      if (calId) {
+        task.id = calId;
+        saveTasks();
+      }
+    });
+  });
+
+  if (addedAny && !skipSaveRender) {
+    saveTasks();
+    render();
+    if (activePage === 'invoices') renderInvoicesPage();
+    if (activePage === 'financials') renderFinancialsPage();
+  }
 }
 
 function saveTasks() {
@@ -2548,6 +2630,12 @@ function toggleTask(id) {
 function deleteTask(id) {
   const t = tasks.find(x => x.id === id);
   showModal('Remove "' + (t ? t.name : 'task') + '"?', `<div class="hint">This removes it from your dashboard and Google Calendar.</div>`, () => {
+    if (t && (t.recurringKey || String(t.id || '').startsWith('rec_'))) {
+      if (!uiState.dismissedRecurring) uiState.dismissedRecurring = {};
+      const rKey = t.recurringKey || String(t.id).replace(/^rec_/, '');
+      uiState.dismissedRecurring[rKey] = true;
+      saveUi();
+    }
     tasks = tasks.filter(x => x.id !== id);
     saveTasks();
     render();
@@ -2573,38 +2661,138 @@ function setRemark(id) {
   });
 }
 
+function getLoanAdjustmentItems(matchText) {
+  const ledger = getFinLedger();
+  const hay = String(matchText || '').toLowerCase();
+  const items = [
+    { val: 'LOAN_ADJ:builtin:mhj', name: ledger.loansTaken.mhj.name, keys: ['mhj', 'mufazzal'], label: `${ledger.loansTaken.mhj.name} (${formatLoanNetStatus(getBuiltInLoanSignedNet(ledger, 'mhj'))})` },
+    { val: 'LOAN_ADJ:builtin:hatim', name: ledger.loansTaken.hatim.name, keys: ['hatim'], label: `${ledger.loansTaken.hatim.name} (${formatLoanNetStatus(getBuiltInLoanSignedNet(ledger, 'hatim'))})` },
+    { val: 'LOAN_ADJ:builtin:juzer', name: ledger.loansGiven.juzer.name, keys: ['juzer', 'presswala'], label: `${ledger.loansGiven.juzer.name} (${formatLoanNetStatus(getBuiltInLoanSignedNet(ledger, 'juzer'))})` }
+  ];
+  (Array.isArray(ledger.customLoans) ? ledger.customLoans : []).forEach(cl => {
+    if (!cl || !cl.id) return;
+    items.push({
+      val: 'LOAN_ADJ:custom:' + cl.id,
+      name: cl.name || '',
+      keys: [String(cl.name || '').toLowerCase()],
+      label: `${cl.name} (${formatLoanNetStatus(getCustomLoanSignedNet(cl))})`
+    });
+  });
+  let matchedVal = '';
+  if (hay) {
+    const hit = items.find(it => it.keys.some(k => k && hay.includes(k)));
+    if (hit) matchedVal = hit.val;
+  }
+  return { items, matchedVal };
+}
+
+function updateSplitPaymentPreview(payable, prevReceived) {
+  const box = document.getElementById('splitPayPreview');
+  if (!box) return;
+  const bankAmt = parseFloat(document.getElementById('modalBankRecdNow')?.value) || 0;
+  const loanAmt = parseFloat(document.getElementById('modalLoanAdjNow')?.value) || 0;
+  const disc = parseFloat(document.getElementById('modalDiscountAmt')?.value) || 0;
+  const newTotalRecd = Math.round((prevReceived + bankAmt + loanAmt) * 100) / 100;
+  const bal = Math.max(0, Math.round((payable - newTotalRecd - disc) * 100) / 100);
+  const col = bal === 0 ? 'var(--green)' : 'var(--red)';
+  box.innerHTML = `New Total Settled: <strong>${inr(newTotalRecd + disc)}</strong> of ${inr(payable)} &bull; Remaining Due: <strong style="color:${col};">${bal === 0 ? 'Settled ' + CHK : inr(bal)}</strong>`;
+}
+
 function recordPayment(id) {
   const t = tasks.find(x => x.id === id);
   if (!t) return;
+  const payable = Number(t.payable) || 0;
+  const prevReceived = Number(t.received) || 0;
+  const prevDiscount = Number(t.discount) || 0;
+  const pendingNow = Math.max(0, Math.round((payable - prevReceived - prevDiscount) * 100) / 100);
+  const { items: loanItems, matchedVal } = getLoanAdjustmentItems((t.linked || '') + ' ' + (t.name || ''));
+
   showModal('Record Payment \u2014 ' + t.name, `
-    <div class="hint">Currently ${inr(t.received)} of ${inr(t.payable)} received</div>
-    <label>Total Received So Far (&#8377;)</label>
-    <input type="number" id="modalReceivedAmt" value="${t.received || 0}">
+    <div class="hint">Billed: <strong>${inr(payable)}</strong> &bull; Previously Received: <strong>${inr(prevReceived)}</strong> &bull; Pending: <strong style="color:var(--red);">${inr(pendingNow)}</strong></div>
+
+    <div style="background:var(--sheet-alt); border:1px solid var(--rule); border-radius:12px; padding:10px 12px; margin-bottom:10px;">
+      <label style="color:var(--accent);">1. Cash / Bank Received Now (&#8377;)</label>
+      <input type="number" id="modalBankRecdNow" value="${pendingNow > 0 ? pendingNow : 0}" min="0" step="any" placeholder="e.g. 20000" oninput="updateSplitPaymentPreview(${payable}, ${prevReceived})">
+      <label>Received In Account</label>
+      <select id="modalPayAccount" style="margin-bottom:0;">${getPaymentModeOptionsHtml('slice SFB')}</select>
+    </div>
+
+    <div style="background:var(--amber-soft); border:1px solid var(--amber-border); border-radius:12px; padding:10px 12px; margin-bottom:10px;">
+      <label style="color:#B45309;">2. Adjust Against Loan / Advance (&#8377;) &mdash; Optional</label>
+      <input type="number" id="modalLoanAdjNow" value="0" min="0" step="any" placeholder="e.g. 4000" oninput="updateSplitPaymentPreview(${payable}, ${prevReceived})">
+      <label>Loan / Advance Party</label>
+      <select id="modalLoanAdjParty" style="margin-bottom:0;">
+        <option value="">-- Select Loan Party --</option>
+        ${loanItems.map(it => `<option value="${escapeForHtml(it.val)}" ${it.val === matchedVal ? 'selected' : ''}>${escapeForHtml(it.label)}</option>`).join('')}
+      </select>
+    </div>
+
     <label>Discount Allowed (&#8377;)</label>
-    <input type="number" id="modalDiscountAmt" value="${t.discount || 0}">
-    <label>Received In (Account)</label>
-    <select id="modalPayAccount">${getPaymentModeOptionsHtml('slice SFB')}</select>
+    <input type="number" id="modalDiscountAmt" value="${prevDiscount}" min="0" step="any" oninput="updateSplitPaymentPreview(${payable}, ${prevReceived})">
+
+    <div id="splitPayPreview" class="hint" style="background:var(--accent-soft); border:1px solid var(--accent-border); color:var(--ink); padding:8px 10px; border-radius:9px; margin-bottom:0;"></div>
   `, () => {
-    const amount = parseFloat(document.getElementById('modalReceivedAmt').value);
-    const discount = parseFloat(document.getElementById('modalDiscountAmt').value) || 0;
+    const bankAmt = Math.round((parseFloat(document.getElementById('modalBankRecdNow')?.value) || 0) * 100) / 100;
+    const loanAmt = Math.round((parseFloat(document.getElementById('modalLoanAdjNow')?.value) || 0) * 100) / 100;
+    const discount = Math.round((parseFloat(document.getElementById('modalDiscountAmt')?.value) || 0) * 100) / 100;
     const payMode = document.getElementById('modalPayAccount')?.value || 'slice SFB';
-    if (isNaN(amount)) return;
-    const delta = amount - (Number(t.received) || 0);
-    t.received = amount;
+    const loanPartyVal = document.getElementById('modalLoanAdjParty')?.value || '';
+
+    if (loanAmt > 0 && !loanPartyVal) {
+      showToast('Please select a Loan / Advance Party for the adjustment amount', 'warn');
+      return false;
+    }
+
+    const totalNewReceived = Math.round((prevReceived + bankAmt + loanAmt) * 100) / 100;
+    t.received = totalNewReceived;
     t.discount = discount;
-    t.done = (amount + discount) >= t.payable && t.payable > 0;
-    if (delta !== 0) {
+    t.done = (totalNewReceived + discount) >= payable && payable > 0;
+
+    const msgParts = [];
+    if (bankAmt !== 0 || loanAmt !== 0) {
       const ledger = getFinLedger();
-      applyCashOrBankDelta(ledger, payMode, delta);
+      if (bankAmt !== 0) {
+        applyCashOrBankDelta(ledger, payMode, bankAmt);
+        msgParts.push(`${inr(bankAmt)} in ${payMode}`);
+      }
+      if (loanAmt !== 0 && String(loanPartyVal).startsWith('LOAN_ADJ:')) {
+        const parts = String(loanPartyVal).split(':');
+        const isBuiltIn = parts[1] === 'builtin';
+        const loanId = parts.slice(2).join(':');
+        applyLoanSignedDelta(ledger, loanId, isBuiltIn, loanAmt);
+
+        let target = null;
+        if (isBuiltIn) {
+          if (loanId === 'juzer') target = ledger.loansGiven.juzer;
+          else if (loanId === 'mhj') target = ledger.loansTaken.mhj;
+          else if (loanId === 'hatim') target = ledger.loansTaken.hatim;
+        } else {
+          target = (ledger.customLoans || []).find(x => String(x.id) === String(loanId));
+        }
+        if (target) {
+          if (!Array.isArray(target.entries)) target.entries = [];
+          target.entries.push({
+            id: 'le_' + Date.now(),
+            date: new Date().toISOString().slice(0, 10),
+            desc: 'Adjusted against ' + (t.name || 'Fee'),
+            amount: Math.abs(loanAmt),
+            mode: 'Fee Adjustment',
+            dir: loanAmt > 0 ? 'out' : 'in'
+          });
+          msgParts.push(`${inr(loanAmt)} adj vs ${target.name}`);
+        }
+      }
       saveFinLedger(ledger);
     }
+
     saveTasks();
     render();
     if (activePage === 'financials') renderFinancialsPage();
     if (activePage === 'invoices') renderInvoicesPage();
-    updateFeeOnCalendar(t.id, amount, discount);
-    showToast('Payment updated ' + CHK, 'success');
+    updateFeeOnCalendar(t.id, totalNewReceived, discount);
+    showToast(msgParts.length ? ('Recorded: ' + msgParts.join(' + ') + ' ' + CHK) : ('Payment updated ' + CHK), 'success');
   });
+  updateSplitPaymentPreview(payable, prevReceived);
 }
 
 // ---- WhatsApp Reminders & Payment Links ----
@@ -6549,6 +6737,7 @@ document.addEventListener('DOMContentLoaded', bootDashboard);
 document.addEventListener('visibilitychange', () => {
   const _pubView = new URLSearchParams(location.search).get('view');
   if (document.visibilityState === 'visible' && _pubView !== 'proposal' && _pubView !== 'quote' && _pubView !== 'statement' && _pubView !== 'pay' && _pubView !== 'invoice') {
+    ensureRecurringMonthlySalaries();
     syncCloudFinLedger();
     pullFromCalendar();
   }
