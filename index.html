@@ -2222,7 +2222,7 @@ function loadTasks() {
   const savedIds = new Set(saved.map(t => t.id));
   const savedNames = new Set(saved.map(t => String(t && t.name || '').trim().toLowerCase()));
   const missingSeed = defaultSeed.filter(t => !savedIds.has(t.id) && !savedNames.has(String(t.name || '').trim().toLowerCase()));
-  tasks = saved.concat(missingSeed).filter(t => t && !/Monthly Salary Receivable/i.test(t.name || '') && !/Hakimi Vihar Society/i.test(t.name || ''));
+  tasks = saved.concat(missingSeed).filter(Boolean);
 
   saveTasks();
   render();
