@@ -1700,7 +1700,9 @@ function updateFinNavBadge() {
   try {
     const ledger = getFinLedger();
     const totals = computeAllLoanTotals(ledger);
-    finBadgeEl.textContent = inr(totals.totalLoansGiven);
+    const feeTasks = (Array.isArray(tasks) ? tasks : []).filter(t => t && t.type === 'fee' && !isLoanFeeTask(t));
+    const sundryDebtors = feeTasks.reduce((s, t) => s + Math.max(0, (Number(t.payable) || 0) - (Number(t.received) || 0) - (Number(t.discount) || 0)), 0);
+    finBadgeEl.textContent = inr(totals.totalLoansGiven + sundryDebtors);
     const qb = document.getElementById('quoteBadge');
     if (qb) {
       const activeQ = (ledger.quotations || []).filter(q => q && (q.status === 'Draft' || q.status === 'Sent' || q.status === 'Accepted')).length;
@@ -5903,8 +5905,7 @@ function renderFinancialsPage() {
     const totalLoansGiven = loanTotals.totalLoansGiven;
     const totalLoansTaken = loanTotals.totalLoansTaken;
 
-    const finBadgeEl = document.getElementById('finBadge');
-    if (finBadgeEl) finBadgeEl.textContent = inr(totalLoansGiven);
+
 
     const tripPayments = Array.isArray(ledger.kathiyawadTrip?.payments) ? ledger.kathiyawadTrip.payments : [];
     const tripContributions = Array.isArray(ledger.kathiyawadTrip?.contributions) ? ledger.kathiyawadTrip.contributions : [];
@@ -5924,6 +5925,8 @@ function renderFinancialsPage() {
     const feeTasks = tasks.filter(t => t && t.type === 'fee' && !isLoanFeeTask(t));
     const grossFeeIncome = feeTasks.reduce((s, t) => s + Math.max(0, (Number(t.payable) || 0) - (Number(t.discount) || 0)), 0) + (Number(ledger.journalIncomeAdj) || 0);
     const sundryDebtorsReceivable = feeTasks.reduce((s, t) => s + Math.max(0, (Number(t.payable) || 0) - (Number(t.received) || 0) - (Number(t.discount) || 0)), 0);
+    const finBadgeEl = document.getElementById('finBadge');
+    if (finBadgeEl) finBadgeEl.textContent = inr(totalLoansGiven + sundryDebtorsReceivable);
 
     const netProfit = grossFeeIncome - totalOperatingExpenses;
 
