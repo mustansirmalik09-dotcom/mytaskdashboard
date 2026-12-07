@@ -2225,7 +2225,20 @@ function loadTasks() {
   const savedIds = new Set(saved.map(t => t.id));
   const savedNames = new Set(saved.map(t => String(t && t.name || '').trim().toLowerCase()));
   const missingSeed = defaultSeed.filter(t => !savedIds.has(t.id) && !savedNames.has(String(t.name || '').trim().toLowerCase()));
-  tasks = saved.concat(missingSeed).filter(Boolean);
+  const stripChkLoad = (s) => String(s || '').replace(/^[\u2713\u2714\u2611\s]+/, '').trim().toLowerCase();
+  const loadMap = new Map();
+  saved.concat(missingSeed).filter(Boolean).forEach(t => {
+    const k = (t.type || '') + '|' + stripChkLoad(t.name);
+    if (!loadMap.has(k)) {
+      loadMap.set(k, t);
+    } else {
+      const prev = loadMap.get(k);
+      const prevScore = (prev.done ? 2 : 0) + ((Number(prev.received) || 0) > 0 ? 1 : 0);
+      const curScore = (t.done ? 2 : 0) + ((Number(t.received) || 0) > 0 ? 1 : 0);
+      if (curScore > prevScore) loadMap.set(k, t);
+    }
+  });
+  tasks = Array.from(loadMap.values());
   ensureRecurringMonthlySalaries(true);
 
   saveTasks();
@@ -2269,10 +2282,11 @@ function ensureRecurringMonthlySalaries(skipSaveRender) {
     if (uiState.dismissedRecurring[recKey]) return;
     const fullTitle = `${tpl.titlePrefix} (${monthLabel})`;
     const titleLower = fullTitle.toLowerCase();
+    const stripChk = (s) => String(s || '').replace(/^[\u2713\u2714\u2611\s]+/, '').trim().toLowerCase();
     const exists = tasks.some(t => t && (
       t.recurringKey === recKey ||
       t.id === ('rec_' + recKey) ||
-      String(t.name || '').trim().toLowerCase() === titleLower
+      stripChk(t.name) === titleLower
     ));
     if (exists) return;
 
@@ -2414,16 +2428,23 @@ async function pullFromCalendar() {
     tasks = tasks.filter(t => !t.id.startsWith('cal_') || calIds.has(t.id));
     if (tasks.length !== beforeLen) changedAny = true;
 
-    const seenTaskKeys = new Set();
-    const deduped = [];
+    const stripChk = (s) => String(s || '').replace(/^[\u2713\u2714\u2611\s]+/, '').trim().toLowerCase();
+    const byKey = new Map();
     tasks.forEach(t => {
       if (!t) return;
-      const k = (t.type || '') + '|' + String(t.name || '').trim().toLowerCase();
-      if (seenTaskKeys.has(k)) { changedAny = true; return; }
-      seenTaskKeys.add(k);
-      deduped.push(t);
+      const k = (t.type || '') + '|' + stripChk(t.name);
+      if (!byKey.has(k)) {
+        byKey.set(k, t);
+      } else {
+        const prev = byKey.get(k);
+        // Prefer the settled / higher-received entry over an unpaid duplicate
+        const prevScore = (prev.done ? 2 : 0) + ((Number(prev.received) || 0) > 0 ? 1 : 0);
+        const curScore = (t.done ? 2 : 0) + ((Number(t.received) || 0) > 0 ? 1 : 0);
+        if (curScore > prevScore) byKey.set(k, t);
+        changedAny = true;
+      }
     });
-    tasks = deduped;
+    tasks = Array.from(byKey.values());
 
     if (changedAny) {
       saveTasks();
