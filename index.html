@@ -2663,6 +2663,30 @@ function getAllLedgerOptionsForFee(selectedVal) {
   return `${opts}<option value="__NEW_LEDGER__">+ Enter New Ledger Name&hellip;</option>`;
 }
 
+function renderExistingBillsWarningForLedger(ledgerName) {
+  const box = document.getElementById('modalFeeDupWarn');
+  if (!box) return;
+  const key = String(ledgerName || '').trim().toLowerCase();
+  if (!key || key === '__new_ledger__') {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const existing = tasks.filter(f => f && f.type === 'fee' && !isLoanFeeTask(f) && String(f.linked || f.name || '').trim().toLowerCase() === key);
+  if (!existing.length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const lines = existing.slice(-4).map(f => {
+    const inv = f.invoice ? ` [${String(f.invoice).split('|')[0].trim()}]` : '';
+    const bal = Math.max(0, (Number(f.payable) || 0) - (Number(f.received) || 0) - (Number(f.discount) || 0));
+    return `&bull; ${escapeForHtml(f.name)}${escapeForHtml(inv)} &mdash; <strong>${inr(f.payable)}</strong> (${bal > 0 ? 'Due ' + inr(bal) : 'Settled'})`;
+  }).join('<br>');
+  box.style.display = 'block';
+  box.innerHTML = `<div style="font-weight:700; margin-bottom:3px;">Existing bills on ${escapeForHtml(ledgerName)} (${existing.length}):</div>${lines}<div style="margin-top:4px; font-size:11px; opacity:0.9;">If this task is already billed above, click <strong>Skip / Already Billed</strong> to avoid a duplicate entry.</div>`;
+}
+
 function onModalFeeLedgerChange(val) {
   const wrap = document.getElementById('modalFeeLedgerCustomWrap');
   if (wrap) wrap.style.display = (val === '__NEW_LEDGER__') ? 'block' : 'none';
@@ -2670,6 +2694,7 @@ function onModalFeeLedgerChange(val) {
     const inp = document.getElementById('modalFeeLedgerCustom');
     if (inp) inp.focus();
   }
+  renderExistingBillsWarningForLedger(val);
 }
 
 function toggleTask(id) {
@@ -2681,6 +2706,17 @@ function toggleTask(id) {
   toggleOnCalendar(t.id, t.done);
 
   if (t.done && t.type === 'professional') {
+    const stripTitle = (s) => String(s || '').replace(/^[\u2713\u2714\u2611\s]+/, '').trim().toLowerCase();
+    const normTaskTitle = stripTitle(t.name);
+    const alreadyHasSameFee = !!(t.feeBilled || tasks.some(f => f && f.type === 'fee' && (
+      (t.feeTaskId && f.id === t.feeTaskId) ||
+      stripTitle(f.name) === normTaskTitle
+    )));
+    if (alreadyHasSameFee) {
+      showToast('Task completed (already billed — skipped duplicate fee) ' + CHK, 'info');
+      return;
+    }
+
     const defaultLinked = getDefaultClientLedgerForCat(t.cat, t.linked || t.name);
     showModal('Fee for "' + t.name + '"?', `
       <label>Post to Ledger (Client / Party)</label>
@@ -2691,6 +2727,7 @@ function toggleTask(id) {
         <label>New Ledger Name</label>
         <input type="text" id="modalFeeLedgerCustom" placeholder="Type new client or ledger name...">
       </div>
+      <div id="modalFeeDupWarn" style="display:none; background:var(--amber-soft); border:1px solid var(--amber-border); color:#92400E; padding:8px 10px; border-radius:9px; font-size:11.5px; margin-bottom:10px; line-height:1.45;"></div>
       <label>Payable Amount (&#8377;)</label>
       <input type="number" id="modalPayable" placeholder="&#8377; Payable">
       <label>Received Now (&#8377;)</label>
@@ -2714,6 +2751,8 @@ function toggleTask(id) {
       if (!isNaN(payable) && payable > 0) {
         const feeTask = { id: 'u' + Date.now(), name: t.name, type: 'fee', cat: 'FEES', feeCat: t.cat || 'OWN', due: '', dueDate: new Date().toISOString(), done: received >= payable, payable, received, discount: 0, linked, phone, invoice: '', remark: '' };
         tasks.push(feeTask);
+        t.feeBilled = true;
+        t.feeTaskId = feeTask.id;
         if (received > 0) {
           const ledger = getFinLedger();
           applyCashOrBankDelta(ledger, payMode, received);
@@ -2725,10 +2764,11 @@ function toggleTask(id) {
         if (activePage === 'financials') renderFinancialsPage();
         showToast(`Fee posted to ${linked} ledger ` + CHK, 'success');
         pushFeeToCalendar(t.name, payable, received, linked, phone, t.cat || 'OWN').then(calId => {
-          if (calId) { feeTask.id = calId; saveTasks(); }
+          if (calId) { feeTask.id = calId; t.feeTaskId = calId; saveTasks(); }
         });
       }
-    });
+    }, 'Save Fee', 'Skip / Already Billed');
+    renderExistingBillsWarningForLedger(defaultLinked);
   }
 }
 
@@ -2744,6 +2784,8 @@ function deleteTask(id) {
     tasks = tasks.filter(x => x.id !== id);
     saveTasks();
     render();
+    if (activePage === 'invoices') renderInvoicesPage();
+    if (activePage === 'financials') renderFinancialsPage();
     deleteFromCalendar(id);
     showToast('Task removed', 'warn');
   }, 'Delete', 'Cancel');
@@ -4317,6 +4359,7 @@ function buildClientStatementData(clientName) {
     if (payable > 0) {
       running = Math.round((running + payable) * 100) / 100;
       rows.push({
+        taskId: t.id,
         date: dateStr,
         desc: `${t.name}${invTag}`,
         mode: 'Billed',
@@ -4406,7 +4449,7 @@ function openClientStatementModal(clientName) {
       </div>
       <div class="table-responsive" style="max-height:240px; overflow-y:auto; margin-bottom:10px;">
         <table class="stmt-table">
-          <thead><tr><th>Date</th><th>Particulars</th><th class="text-right">Billed (Dr)</th><th class="text-right">Recd (Cr)</th><th class="text-right">Balance</th></tr></thead>
+          <thead><tr><th>Date</th><th>Particulars</th><th class="text-right">Billed (Dr)</th><th class="text-right">Recd (Cr)</th><th class="text-right">Balance</th><th></th></tr></thead>
           <tbody>
             ${st.rows.map(r => `
               <tr>
@@ -4415,6 +4458,7 @@ function openClientStatementModal(clientName) {
                 <td class="text-right stmt-mono">${r.gave > 0 ? inr(r.gave) : '-'}</td>
                 <td class="text-right stmt-mono" style="color:var(--green);">${r.took > 0 ? inr(r.took) : '-'}</td>
                 <td class="text-right stmt-mono" style="white-space:nowrap; color:${r.balance > 0 ? 'var(--red)' : 'var(--green)'};">${r.balance === 0 ? 'Nil' : inr(Math.abs(r.balance)) + (r.balance > 0 ? ' Dr' : ' Cr')}</td>
+                <td style="width:24px; text-align:center;">${r.taskId ? `<button type="button" class="act del" title="Remove duplicate billing entry" onclick="deleteFeeFromClientStatement('${escapeJsStr(r.taskId)}','${nameJs}')">${ICON.x}</button>` : ''}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -4432,6 +4476,23 @@ function openClientStatementModal(clientName) {
     if (raw.length === 10) raw = '91' + raw;
     window.open('https://api.whatsapp.com/send?' + (raw ? 'phone=' + raw + '&' : '') + 'text=' + encodeURIComponent(waMsg), '_blank');
   }, 'Share on WhatsApp', 'Close', true);
+}
+
+function deleteFeeFromClientStatement(taskId, clientName) {
+  const t = tasks.find(x => x.id === taskId);
+  if (!t) return;
+  showModal('Remove Billing Entry?', `<div class="hint">Deletes <strong>${escapeForHtml(t.name)}</strong> (${inr(t.payable)}) from ${escapeForHtml(clientName)}'s statement, Invoices, and Google Calendar.</div>`, () => {
+    tasks = tasks.filter(x => x.id !== taskId);
+    saveTasks();
+    render();
+    if (activePage === 'invoices') renderInvoicesPage();
+    if (activePage === 'financials') renderFinancialsPage();
+    deleteFromCalendar(taskId);
+    showToast('Duplicate billing entry removed ' + CHK, 'warn');
+    if (buildClientStatementData(clientName)) {
+      setTimeout(() => openClientStatementModal(clientName), 80);
+    }
+  }, 'Delete', 'Cancel');
 }
 
 function openClientStatementPickerModal() {
@@ -5286,6 +5347,7 @@ function renderInvoicesPage() {
                       ${(Number(t.received) || 0) > 0 ? `<button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="offerReceipt('${idJs}')">Receipt</button>` : ''}
                       ${bal > 0 ? `<button type="button" class="btn btn-wa" style="height:26px; font-size:11px; padding:0 8px;" onclick="sendWhatsAppReminder('${idJs}', ${bal})">Remind</button>` : ''}
                       ${bal > 0 ? `<button type="button" class="btn btn-quiet" style="height:26px; font-size:11px; padding:0 8px;" onclick="copyPayLink(${bal})">Copy Link</button>` : ''}
+                      <button type="button" class="act del" title="Delete billing entry" onclick="deleteTask('${idJs}')">${ICON.x}</button>
                     </td>
                   </tr>
                 `;
