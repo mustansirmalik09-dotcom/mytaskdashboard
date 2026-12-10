@@ -2239,6 +2239,11 @@ function loadTasks() {
     }
   });
   tasks = Array.from(loadMap.values());
+  tasks.forEach(t => {
+    if (t && t.type === 'fee' && t.feeCat === 'SHK' && (!t.linked || t.linked === t.name)) {
+      t.linked = 'SHK Husain Arif';
+    }
+  });
   ensureRecurringMonthlySalaries(true);
 
   saveTasks();
@@ -2445,6 +2450,12 @@ async function pullFromCalendar() {
       }
     });
     tasks = Array.from(byKey.values());
+    tasks.forEach(t => {
+      if (t && t.type === 'fee' && t.feeCat === 'SHK' && (!t.linked || t.linked === t.name)) {
+        t.linked = 'SHK Husain Arif';
+        changedAny = true;
+      }
+    });
 
     if (changedAny) {
       saveTasks();
@@ -2567,8 +2578,9 @@ function editTask(id) {
     <label>Due Date</label>
     <input type="date" id="edTaskDue" value="${dueStr}">
     ${t.type === 'fee' || curCat === 'FEES' ? `
-      <label>Client Name</label>
-      <input type="text" id="edTaskLinked" value="${escapeForHtml(t.linked || '')}">
+      <label>Client / Ledger Name</label>
+      <input type="text" id="edTaskLinked" list="edLedgerSuggest" value="${escapeForHtml(t.linked || '')}" placeholder="e.g. SHK Husain Arif">
+      ${getClientLedgerDatalistHtml('edLedgerSuggest')}
       <label>Phone (WhatsApp)</label>
       <input type="tel" id="edTaskPhone" value="${escapeForHtml(t.phone || '')}">
       <label>Payable Amount (&#8377;)</label>
@@ -2617,6 +2629,20 @@ function editTask(id) {
   }, 'Update', 'Cancel');
 }
 
+function getDefaultClientLedgerForCat(cat, fallbackName) {
+  if (cat === 'SHK') return 'SHK Husain Arif';
+  if (cat === 'MHJ') return 'MHJ (Mufazzal Husain Johar)';
+  const custom = (uiState.customCategories || []).find(c => c && c.tag === cat);
+  if (custom && custom.label) return custom.label;
+  return fallbackName || '';
+}
+
+function getClientLedgerDatalistHtml(listId) {
+  const base = ['SHK Husain Arif', 'MHJ (Mufazzal Husain Johar)', 'Hakimi Vihar Society'];
+  const all = Array.from(new Set([...base, ...getClientNamesList()])).sort((a, b) => a.localeCompare(b));
+  return `<datalist id="${listId}">${all.map(n => `<option value="${escapeForHtml(n)}"></option>`).join('')}</datalist>`;
+}
+
 function toggleTask(id) {
   const t = tasks.find(x => x.id === id);
   if (!t) return;
@@ -2626,23 +2652,39 @@ function toggleTask(id) {
   toggleOnCalendar(t.id, t.done);
 
   if (t.done && t.type === 'professional') {
+    const defaultLinked = getDefaultClientLedgerForCat(t.cat, t.linked || t.name);
     showModal('Fee for "' + t.name + '"?', `
+      <label>Bill To / Client Ledger</label>
+      <input type="text" id="modalFeeLinked" list="feeLedgerSuggest" value="${escapeForHtml(defaultLinked)}" placeholder="e.g. SHK Husain Arif">
+      ${getClientLedgerDatalistHtml('feeLedgerSuggest')}
       <label>Payable Amount (&#8377;)</label>
       <input type="number" id="modalPayable" placeholder="&#8377; Payable">
       <label>Received Now (&#8377;)</label>
       <input type="number" id="modalReceived" value="0">
+      <label>Received In (Account)</label>
+      <select id="modalFeeAccount">${getPaymentModeOptionsHtml('slice SFB')}</select>
       <label>Client Phone (for WhatsApp)</label>
       <input type="tel" id="modalPhone" placeholder="e.g. 9876543210">
     `, () => {
       const payable = parseFloat(document.getElementById('modalPayable').value);
       const received = parseFloat(document.getElementById('modalReceived').value) || 0;
       const phone = document.getElementById('modalPhone').value.trim();
+      const linked = (document.getElementById('modalFeeLinked')?.value || '').trim() || defaultLinked || t.name;
+      const payMode = document.getElementById('modalFeeAccount')?.value || 'slice SFB';
       if (!isNaN(payable) && payable > 0) {
-        const feeTask = { id: 'u' + Date.now(), name: t.name, type: 'fee', cat: 'FEES', feeCat: t.cat || 'OWN', due: '', done: received >= payable, payable, received, discount: 0, linked: t.name, phone, invoice: '', remark: '' };
+        const feeTask = { id: 'u' + Date.now(), name: t.name, type: 'fee', cat: 'FEES', feeCat: t.cat || 'OWN', due: '', dueDate: new Date().toISOString(), done: received >= payable, payable, received, discount: 0, linked, phone, invoice: '', remark: '' };
         tasks.push(feeTask);
+        if (received > 0) {
+          const ledger = getFinLedger();
+          applyCashOrBankDelta(ledger, payMode, received);
+          saveFinLedger(ledger);
+        }
         saveTasks();
         render();
-        pushFeeToCalendar(t.name, payable, received, t.name, phone, t.cat || 'OWN').then(calId => {
+        if (activePage === 'invoices') renderInvoicesPage();
+        if (activePage === 'financials') renderFinancialsPage();
+        showToast(`Fee billed to ${linked} ` + CHK, 'success');
+        pushFeeToCalendar(t.name, payable, received, linked, phone, t.cat || 'OWN').then(calId => {
           if (calId) { feeTask.id = calId; saveTasks(); }
         });
       }
