@@ -2643,6 +2643,35 @@ function getClientLedgerDatalistHtml(listId) {
   return `<datalist id="${listId}">${all.map(n => `<option value="${escapeForHtml(n)}"></option>`).join('')}</datalist>`;
 }
 
+function getAllLedgerOptionsForFee(selectedVal) {
+  const finLedger = getFinLedger();
+  const baseClients = ['SHK Husain Arif', 'MHJ (Mufazzal Husain Johar)', 'Hakimi Vihar Society'];
+  const clientSet = new Set([...baseClients, ...getClientNamesList()]);
+  if (selectedVal) clientSet.add(selectedVal);
+
+  const loanParties = [
+    finLedger.loansGiven?.juzer?.name,
+    finLedger.loansTaken?.mhj?.name,
+    finLedger.loansTaken?.hatim?.name,
+    ...(Array.isArray(finLedger.customLoans) ? finLedger.customLoans.map(c => c && c.name) : [])
+  ].filter(Boolean);
+  loanParties.forEach(n => clientSet.add(n));
+
+  const sorted = Array.from(clientSet).sort((a, b) => a.localeCompare(b));
+  const selLower = String(selectedVal || '').trim().toLowerCase();
+  const opts = sorted.map(name => `<option value="${escapeForHtml(name)}" ${name.toLowerCase() === selLower ? 'selected' : ''}>${escapeForHtml(name)}</option>`).join('');
+  return `${opts}<option value="__NEW_LEDGER__">+ Enter New Ledger Name&hellip;</option>`;
+}
+
+function onModalFeeLedgerChange(val) {
+  const wrap = document.getElementById('modalFeeLedgerCustomWrap');
+  if (wrap) wrap.style.display = (val === '__NEW_LEDGER__') ? 'block' : 'none';
+  if (val === '__NEW_LEDGER__') {
+    const inp = document.getElementById('modalFeeLedgerCustom');
+    if (inp) inp.focus();
+  }
+}
+
 function toggleTask(id) {
   const t = tasks.find(x => x.id === id);
   if (!t) return;
@@ -2654,9 +2683,14 @@ function toggleTask(id) {
   if (t.done && t.type === 'professional') {
     const defaultLinked = getDefaultClientLedgerForCat(t.cat, t.linked || t.name);
     showModal('Fee for "' + t.name + '"?', `
-      <label>Bill To / Client Ledger</label>
-      <input type="text" id="modalFeeLinked" list="feeLedgerSuggest" value="${escapeForHtml(defaultLinked)}" placeholder="e.g. SHK Husain Arif">
-      ${getClientLedgerDatalistHtml('feeLedgerSuggest')}
+      <label>Post to Ledger (Client / Party)</label>
+      <select id="modalFeeLedgerSelect" onchange="onModalFeeLedgerChange(this.value)">
+        ${getAllLedgerOptionsForFee(defaultLinked)}
+      </select>
+      <div id="modalFeeLedgerCustomWrap" style="display:none;">
+        <label>New Ledger Name</label>
+        <input type="text" id="modalFeeLedgerCustom" placeholder="Type new client or ledger name...">
+      </div>
       <label>Payable Amount (&#8377;)</label>
       <input type="number" id="modalPayable" placeholder="&#8377; Payable">
       <label>Received Now (&#8377;)</label>
@@ -2669,7 +2703,13 @@ function toggleTask(id) {
       const payable = parseFloat(document.getElementById('modalPayable').value);
       const received = parseFloat(document.getElementById('modalReceived').value) || 0;
       const phone = document.getElementById('modalPhone').value.trim();
-      const linked = (document.getElementById('modalFeeLinked')?.value || '').trim() || defaultLinked || t.name;
+      const selLedger = document.getElementById('modalFeeLedgerSelect')?.value || '';
+      const customLedger = (document.getElementById('modalFeeLedgerCustom')?.value || '').trim();
+      if (selLedger === '__NEW_LEDGER__' && !customLedger) {
+        showToast('Please enter the new ledger name', 'warn');
+        return false;
+      }
+      const linked = (selLedger === '__NEW_LEDGER__' ? customLedger : selLedger).trim() || defaultLinked || t.name;
       const payMode = document.getElementById('modalFeeAccount')?.value || 'slice SFB';
       if (!isNaN(payable) && payable > 0) {
         const feeTask = { id: 'u' + Date.now(), name: t.name, type: 'fee', cat: 'FEES', feeCat: t.cat || 'OWN', due: '', dueDate: new Date().toISOString(), done: received >= payable, payable, received, discount: 0, linked, phone, invoice: '', remark: '' };
@@ -2683,7 +2723,7 @@ function toggleTask(id) {
         render();
         if (activePage === 'invoices') renderInvoicesPage();
         if (activePage === 'financials') renderFinancialsPage();
-        showToast(`Fee billed to ${linked} ` + CHK, 'success');
+        showToast(`Fee posted to ${linked} ledger ` + CHK, 'success');
         pushFeeToCalendar(t.name, payable, received, linked, phone, t.cat || 'OWN').then(calId => {
           if (calId) { feeTask.id = calId; saveTasks(); }
         });
