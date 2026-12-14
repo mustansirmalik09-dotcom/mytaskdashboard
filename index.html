@@ -1597,6 +1597,7 @@ function moveToInvitation(id) {
   saveUi();
   saveTasks();
   render();
+  updateTaskOnCalendar(t);
   showToast('Moved to Invitations ' + CHK, 'success');
 }
 
@@ -2339,11 +2340,24 @@ function saveTasks() {
   } catch (e) {}
 }
 
-async function pushToCalendar(name, tag, dueDate) {
+async function pushToCalendar(name, tag, dueDate, urgent) {
   const url = getWebhook();
   if (!url) return null;
   try {
     const paramsObj = { action: 'add', name, tag };
+    if (dueDate) paramsObj.dueDate = dueDate;
+    if (urgent) paramsObj.urgent = 'true';
+    const res = await fetch(url + '?' + new URLSearchParams(paramsObj).toString());
+    const data = await res.json();
+    return data.id || null;
+  } catch (e) { return null; }
+}
+
+async function pushFeeToCalendar(name, payable, received, linked, phone, feeCat, dueDate) {
+  const url = getWebhook();
+  if (!url) return null;
+  try {
+    const paramsObj = { action: 'addfee', name, payable, received, linked: linked || '', phone: phone || '', feeCat: feeCat || '' };
     if (dueDate) paramsObj.dueDate = dueDate;
     const res = await fetch(url + '?' + new URLSearchParams(paramsObj).toString());
     const data = await res.json();
@@ -2351,15 +2365,32 @@ async function pushToCalendar(name, tag, dueDate) {
   } catch (e) { return null; }
 }
 
-async function pushFeeToCalendar(name, payable, received, linked, phone, feeCat) {
+async function updateTaskOnCalendar(t) {
   const url = getWebhook();
-  if (!url) return null;
+  if (!url || !t || !String(t.id || '').startsWith('cal_')) return;
   try {
-    const params = new URLSearchParams({ action: 'addfee', name, payable, received, linked: linked || '', phone: phone || '', feeCat: feeCat || '' });
-    const res = await fetch(url + '?' + params.toString());
-    const data = await res.json();
-    return data.id || null;
-  } catch (e) { return null; }
+    const tag = isInvitationTask(t) ? 'INVITATION' : (t.type === 'fee' ? 'FEES' : (t.cat || 'PERSONAL'));
+    const paramsObj = {
+      action: 'edit',
+      id: t.id,
+      name: t.name || '',
+      tag: tag,
+      done: t.done ? 'true' : 'false',
+      urgent: t.urgent ? 'true' : 'false',
+      remark: t.remark || ''
+    };
+    if (t.dueDate) paramsObj.dueDate = new Date(t.dueDate).toISOString().slice(0, 10);
+    if (t.type === 'fee') {
+      paramsObj.payable = t.payable || 0;
+      paramsObj.received = t.received || 0;
+      paramsObj.discount = t.discount || 0;
+      paramsObj.linked = t.linked || '';
+      paramsObj.phone = t.phone || '';
+      paramsObj.invoice = t.invoice || '';
+      paramsObj.feeCat = t.feeCat || 'OWN';
+    }
+    await fetch(url + '?' + new URLSearchParams(paramsObj).toString());
+  } catch (e) {}
 }
 
 async function toggleOnCalendar(taskId, done) {
@@ -2403,11 +2434,21 @@ async function pullFromCalendar() {
         if (local) {
           if (local.name !== ev.title) { local.name = ev.title; changedAny = true; }
           if (local.done !== ev.done) { local.done = ev.done; changedAny = true; }
-          if (ev.remark && local.remark !== ev.remark) { local.remark = ev.remark; changedAny = true; }
+          if (ev.dueDate && local.dueDate !== ev.dueDate) { local.dueDate = ev.dueDate; changedAny = true; }
+          if (ev.urgent !== undefined && !!local.urgent !== !!ev.urgent) { local.urgent = !!ev.urgent; changedAny = true; }
+          if (ev.remark !== undefined && (ev.remark || '') !== (local.remark || '')) { local.remark = ev.remark || ''; changedAny = true; }
+          const evType = ev.tag === 'PERSONAL' ? 'personal' : (ev.tag === 'INVITATION' ? 'invitation' : (ev.tag === 'FEES' ? 'fee' : 'professional'));
+          const evCat = ev.tag === 'PERSONAL' ? null : ev.tag;
+          if (local.type !== evType) { local.type = evType; changedAny = true; }
+          if (local.cat !== evCat) { local.cat = evCat; changedAny = true; }
           if (ev.tag === 'FEES') {
             if (ev.payable !== undefined && local.payable !== ev.payable) { local.payable = ev.payable; changedAny = true; }
             if (ev.received !== undefined && local.received !== ev.received) { local.received = ev.received; changedAny = true; }
+            if (ev.discount !== undefined && local.discount !== ev.discount) { local.discount = ev.discount; changedAny = true; }
+            if (ev.linked && local.linked !== ev.linked) { local.linked = ev.linked; changedAny = true; }
+            if (ev.phone && local.phone !== ev.phone) { local.phone = ev.phone; changedAny = true; }
             if (ev.invoice && local.invoice !== ev.invoice) { local.invoice = ev.invoice; changedAny = true; }
+            if (ev.feeCat && local.feeCat !== ev.feeCat) { local.feeCat = ev.feeCat; changedAny = true; }
           }
         }
         return;
@@ -2415,7 +2456,7 @@ async function pullFromCalendar() {
       const tag = ev.tag;
       const type = tag === 'PERSONAL' ? 'personal' : (tag === 'INVITATION' ? 'invitation' : (tag === 'FEES' ? 'fee' : 'professional'));
       const cat = (tag === 'PERSONAL') ? null : tag;
-      const task = { id: ev.id, name: ev.title, type, cat, due: '', dueDate: ev.dueDate || null, done: ev.done, urgent: false, remark: ev.remark || '' };
+      const task = { id: ev.id, name: ev.title, type, cat, due: '', dueDate: ev.dueDate || null, done: ev.done, urgent: !!ev.urgent, remark: ev.remark || '' };
       if (tag === 'FEES') {
         task.payable = ev.payable || 0;
         task.received = ev.received || 0;
@@ -2527,7 +2568,7 @@ function addTask() {
     saveTasks();
     render();
     showToast('Fee entry added ' + CHK, 'success');
-    pushFeeToCalendar(name, payable, received, linked, phone, 'OWN').then(calId => {
+    pushFeeToCalendar(name, payable, received, linked, phone, 'OWN', dueVal).then(calId => {
       if (calId) { task.id = calId; saveTasks(); }
     });
     return;
@@ -2551,7 +2592,7 @@ function addTask() {
   saveTasks();
   render();
   showToast('Task added ' + CHK, 'success');
-  pushToCalendar(name, catVal, dueVal).then(calId => {
+  pushToCalendar(name, catVal, dueVal, urgent).then(calId => {
     if (calId) { newTask.id = calId; saveTasks(); }
   });
 }
@@ -2625,6 +2666,7 @@ function editTask(id) {
     render();
     if (activePage === 'invoices') renderInvoicesPage();
     if (activePage === 'financials') renderFinancialsPage();
+    updateTaskOnCalendar(t);
     showToast('Updated ' + CHK, 'success');
   }, 'Update', 'Cancel');
 }
@@ -3314,6 +3356,7 @@ function syncInvoiceServiceDesc(taskId) {
     saveTasks();
     render();
     if (activePage === 'invoices') renderInvoicesPage();
+    updateTaskOnCalendar(t);
   }
   return t;
 }
