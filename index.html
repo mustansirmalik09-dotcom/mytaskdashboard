@@ -2046,14 +2046,18 @@ function saveFinLedger(ledger) {
 
 async function pushFinLedgerToCloud(ledger) {
   const url = getWebhook();
-  if (!url) return;
+  if (!url) return false;
   try {
-    await fetch(url, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'savefinledger', ledger })
     });
-  } catch (e) {}
+    const data = await res.json();
+    return !!(data && data.status === 'ok');
+  } catch (e) {
+    return false;
+  }
 }
 
 function mergeFinLedgers(local, cloud) {
@@ -2164,9 +2168,13 @@ async function forcePushLocalLedgerToCloud() {
   const local = getFinLedger();
   local.updatedAt = Date.now();
   localStorage.setItem(FIN_LEDGER_KEY, JSON.stringify(local));
-  await pushFinLedgerToCloud(local);
-  setSyncState(false, 'Synced ' + CHK + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-  showToast('Pushed ledger from this device to Cloud ' + CHK, 'success');
+  const ok = await pushFinLedgerToCloud(local);
+  setSyncState(false, ok ? ('Synced ' + CHK + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : 'Push failed');
+  if (ok) {
+    showToast(`Pushed to Cloud (slice: ${inr(local.bankSlice)}) ` + CHK, 'success');
+  } else {
+    showToast('Could not push to Cloud — check internet or Apps Script deployment', 'error');
+  }
 }
 
 // ---- Tasks & Google Calendar Two-Way Sync ----
