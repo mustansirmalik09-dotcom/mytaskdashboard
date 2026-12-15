@@ -2122,24 +2122,51 @@ function mergeFinLedgers(local, cloud) {
 
 async function syncCloudFinLedger(forceCloud) {
   const url = getWebhook();
-  if (!url) return;
+  if (!url) {
+    if (forceCloud) showToast('Webhook URL is not configured', 'error');
+    return;
+  }
   try {
     const res = await fetch(url + '?action=getfinledger&_t=' + Date.now(), { cache: 'no-store' });
     const data = await res.json();
+    const local = getFinLedger();
     if (data && data.status === 'ok' && data.ledger) {
-      const local = getFinLedger();
+      const cloudTs = Number(data.ledger.updatedAt) || 0;
+      const localTs = Number(local.updatedAt) || 0;
       const finalLedger = forceCloud ? normalizeFinLedger(data.ledger) : mergeFinLedgers(local, data.ledger);
       localStorage.setItem(FIN_LEDGER_KEY, JSON.stringify(finalLedger));
+      if (!forceCloud && localTs > cloudTs) {
+        await pushFinLedgerToCloud(finalLedger);
+      }
       render();
       if (activePage === 'financials') renderFinancialsPage();
       if (activePage === 'trips') renderTripsPage();
       if (activePage === 'quotations') renderQuotationsPage();
       setSyncState(false, 'Synced ' + CHK + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       if (forceCloud) showToast('Pulled latest ledger from Cloud ' + CHK, 'success');
+    } else if (data && data.status === 'ok' && !data.ledger) {
+      if (forceCloud) {
+        showToast('Cloud ledger is empty — open phone and tap Push to Cloud first', 'warn');
+      } else if ((Number(local.updatedAt) || 0) > 0) {
+        await pushFinLedgerToCloud(local);
+      }
+    } else if (forceCloud) {
+      showToast('Unexpected response from Cloud sync', 'error');
     }
   } catch (e) {
     setSyncState(false, 'Offline mode');
+    if (forceCloud) showToast('Sync failed — check internet or Webhook URL', 'error');
   }
+}
+
+async function forcePushLocalLedgerToCloud() {
+  setSyncState(true, 'Pushing...');
+  const local = getFinLedger();
+  local.updatedAt = Date.now();
+  localStorage.setItem(FIN_LEDGER_KEY, JSON.stringify(local));
+  await pushFinLedgerToCloud(local);
+  setSyncState(false, 'Synced ' + CHK + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  showToast('Pushed ledger from this device to Cloud ' + CHK, 'success');
 }
 
 // ---- Tasks & Google Calendar Two-Way Sync ----
@@ -3700,8 +3727,9 @@ function openReconcileLedgerModal() {
 
   showModal('Reconcile & Fix Financial Entries', `
     ${negCashWarn}
-    <div style="display:flex; gap:6px; margin-bottom:10px;">
+    <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
       <button type="button" class="btn btn-quiet" style="flex:1; height:32px; font-size:11.5px; border-color:var(--accent-border); background:var(--accent-soft); color:var(--accent);" onclick="closeModal(); syncCloudFinLedger(true);">Pull Latest from Cloud</button>
+      <button type="button" class="btn btn-quiet" style="flex:1; height:32px; font-size:11.5px; border-color:var(--green-border); background:var(--green-soft); color:#065F46;" onclick="closeModal(); forcePushLocalLedgerToCloud();">Push This Device to Cloud</button>
     </div>
     <div class="hint">Verify or directly correct your exact ledger balances below. Saving overwrites disturbed numbers, cleans duplicate entries, and syncs to Google Cloud immediately.</div>
     <label>Cash in Hand (&#8377;)</label>
